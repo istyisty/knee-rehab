@@ -15,15 +15,18 @@ export function makeDb() {
 
   const exercises = [
     ex('Crab Walk', 'warmup', 'reps', false, false, 'glutes', 'band', 2, 15, 'Band above knees, stay low'),
-    ex('SL Wall Sit', 'warmup', 'seconds', true, false, 'quads', 'bodyweight', 4, 15, 'Thigh parallel, hold'),
+    ex('Split Squat Iso', 'warmup', 'seconds', true, false, 'quads', 'bodyweight', 4, 30, 'Hold the bottom of a split squat'),
     ex('Inner Range Quads', 'warmup', 'reps', true, false, 'quads', 'bodyweight', 2, 12, 'Towel under the knee'),
-    ex('Pogos', 'plyo', 'reps', false, false, 'calves', 'bodyweight', 2, 20, 'Stiff ankles'),
-    ex('Drop Lands', 'plyo', 'reps', false, false, 'full body', 'bodyweight', 2, 5, 'Land soft'),
-    ex('Squat Jumps', 'plyo', 'reps', false, false, 'quads', 'bodyweight', 3, 5, 'Land quietly'),
+    ex('SL Pogos', 'plyo', 'reps', true, false, 'calves', 'bodyweight', 2, 20, 'One leg, stiff ankle'),
+    ex('SL Drop from Step', 'plyo', 'reps', true, false, 'quads', 'bodyweight', 2, 5, 'Absorb softly, hold the landing'),
+    ex('Drop Jumps', 'plyo', 'reps', false, false, 'quads', 'bodyweight', 2, 5, 'Jump straight back up on contact'),
     ex('Bulgarian Split Squat', 'main', 'reps', true, true, 'quads', 'dumbbell', 4, 8, 'Torso tall'),
     ex('SL RDL', 'main', 'reps', true, true, 'hamstrings', 'dumbbell', 3, 8, 'Hinge at the hip'),
     ex('Step Up', 'main', 'reps', true, true, 'glutes', 'dumbbell', 3, 8, 'Drive through the foot'),
     ex('Calf Raise', 'main', 'reps', false, true, 'calves', 'dumbbell', 3, 20, 'Pause at the top'),
+    ex('Hip Thrust', 'main', 'reps', false, true, 'glutes', 'barbell', 3, 8, 'Ribs down, squeeze at the top'),
+    ex('Pistol Squat', 'main', 'reps', true, true, 'quads', 'bodyweight', 4, 8, 'Use support as needed'),
+    ex('Hamstring Bridge', 'main', 'reps', false, true, 'hamstrings', 'bodyweight', 3, 8, 'Heels elevated, drive the hips up'),
     ex('Back Squat', 'main', 'reps', false, true, 'quads', 'barbell', 4, 6, 'Brace, hit depth'),
     ex('Bench Press', 'main', 'reps', false, true, 'chest', 'barbell', 4, 6, 'Shoulder blades back'),
     ex('Pull Up', 'main', 'reps', false, true, 'back', 'bodyweight', 4, 6, 'Full hang'),
@@ -41,7 +44,7 @@ export function makeDb() {
   }
 
   const templates = [
-    { id: 'tpl-w', program_id: rehab.id, name: 'Warm Up', kind: 'warmup', description: 'Before every session', include_warmup: false, archived: false, sort_order: 0 },
+    { id: 'tpl-w', program_id: rehab.id, name: 'Warm Up and Jumps', kind: 'warmup', description: 'Done three times a week: before each strength session and before the run', include_warmup: false, archived: false, sort_order: 0 },
     { id: 'tpl-a', program_id: rehab.id, name: 'Strength A', kind: 'strength', description: 'Bulgarian split squat focus', include_warmup: true, archived: false, sort_order: 1 },
     { id: 'tpl-b', program_id: rehab.id, name: 'Strength B', kind: 'strength', description: 'Hip thrust and pistol squat focus', include_warmup: true, archived: false, sort_order: 2 },
   ]
@@ -54,17 +57,18 @@ export function makeDb() {
 
   const templateExercises = [
     te('tpl-w', 'Crab Walk', 2, 15, 0),
-    te('tpl-w', 'SL Wall Sit', 4, 15, 1),
+    te('tpl-w', 'Split Squat Iso', 4, 30, 1),
     te('tpl-w', 'Inner Range Quads', 2, 12, 2),
-    te('tpl-a', 'Pogos', 2, 20, 0),
-    te('tpl-a', 'Drop Lands', 2, 5, 1),
-    te('tpl-a', 'Squat Jumps', 3, 5, 2),
-    te('tpl-a', 'Bulgarian Split Squat', 4, 8, 3),
-    te('tpl-a', 'SL RDL', 3, 8, 4),
-    te('tpl-a', 'Step Up', 3, 8, 5),
-    te('tpl-a', 'Calf Raise', 3, 20, 6),
-    te('tpl-b', 'Pogos', 2, 20, 0),
-    te('tpl-b', 'Squat Jumps', 3, 5, 1),
+    te('tpl-w', 'SL Pogos', 2, 20, 3),
+    te('tpl-w', 'SL Drop from Step', 2, 5, 4),
+    te('tpl-w', 'Drop Jumps', 2, 5, 5),
+    te('tpl-a', 'Bulgarian Split Squat', 4, 8, 0),
+    te('tpl-a', 'SL RDL', 3, 8, 1),
+    te('tpl-a', 'Step Up', 3, 8, 2),
+    te('tpl-a', 'Calf Raise', 3, 20, 3),
+    te('tpl-b', 'Hip Thrust', 3, 8, 0),
+    te('tpl-b', 'Pistol Squat', 4, 8, 1),
+    te('tpl-b', 'Hamstring Bridge', 3, 8, 2),
   ]
 
   const push = {

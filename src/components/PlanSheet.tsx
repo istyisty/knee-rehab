@@ -22,10 +22,12 @@ export function PlanSheet({ open, onClose, defaultDate, onPlanned }: {
   useEffect(() => {
     if (!open) return
     Promise.all([getTemplates(), getPrograms()]).then(([t, p]) => {
-      const strength = t.filter(x => x.kind === 'strength')
-      setTemplates(strength)
+      // Shared warm ups are selectable too: a physio block done before a run
+      // is a session in its own right, not only a prefix to a strength day.
+      setTemplates(t)
       setPrograms(p)
-      setTemplateId(prev => (prev && strength.some(x => x.id === prev)) ? prev : strength[0]?.id || '')
+      const preferred = t.find(x => x.kind === 'strength') ?? t[0]
+      setTemplateId(prev => (prev && t.some(x => x.id === prev)) ? prev : preferred?.id || '')
     }).catch(e => setErr(e.message))
   }, [open])
 
@@ -66,7 +68,9 @@ export function PlanSheet({ open, onClose, defaultDate, onPlanned }: {
                   <section key={program.id}>
                     <h3 className="label">{program.name}</h3>
                     <div className="space-y-2">
-                      {templates.filter(t => t.program_id === program.id).map(t => (
+                      {templates.filter(t => t.program_id === program.id)
+                        .sort((a, b) => Number(a.kind === 'warmup') - Number(b.kind === 'warmup'))
+                        .map(t => (
                         <TemplateOption key={t.id} template={t} selected={templateId === t.id}
                           onSelect={() => setTemplateId(t.id)} />
                       ))}
@@ -128,7 +132,12 @@ function TemplateOption({ template, selected, onSelect }: {
         selected ? 'bg-mint-500/10 border-mint-500/40' : 'bg-ink-850 border-ink-700'
       }`}
     >
-      <p className={`font-bold ${selected ? 'text-mint-400' : 'text-slate-200'}`}>{template.name}</p>
+      <p className={`font-bold flex items-center gap-2 ${selected ? 'text-mint-400' : 'text-slate-200'}`}>
+        {template.name}
+        {template.kind === 'warmup' && (
+          <span className="chip bg-ink-800 border border-ink-700 text-ink-500 text-[10px] font-semibold">On its own</span>
+        )}
+      </p>
       {template.description && <p className="text-xs text-ink-500 mt-0.5">{template.description}</p>}
       {template.include_warmup && <p className="text-[11px] text-ink-500 mt-1">Includes the warm up</p>}
     </button>

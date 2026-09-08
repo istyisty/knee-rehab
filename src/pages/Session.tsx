@@ -272,7 +272,11 @@ function ExerciseCard({
         <span className="chip bg-ink-850 border border-ink-700 text-ink-500 tabular-nums shrink-0">{done}/{sets.length}</span>
       </div>
 
-      {last && <LastTime last={last} loadable={exercise.loadable} unit={unitLabel} />}
+      {/* Only worth showing if something was actually logged — a line reading
+          "0x0" is noise, not history. */}
+      {last && last.sides.some(s => s.setsCompleted > 0) && (
+        <LastTime last={last} loadable={exercise.loadable} unit={unitLabel} />
+      )}
 
       <div className="px-4 pb-4 space-y-2">
         <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-ink-600 px-2">
@@ -319,7 +323,7 @@ function ExerciseCard({
 
 /** Last session's numbers for this exercise — the basis for today's decision. */
 function LastTime({ last, loadable, unit }: { last: LastPerformance; loadable: boolean; unit: string }) {
-  const parts = last.sides.map(s => {
+  const parts = last.sides.filter(s => s.setsCompleted > 0).map(s => {
     const label = s.side === 'both' ? '' : `${SIDE_LABEL[s.side]} `
     const load = loadable && s.topWeight != null ? ` @ ${fmtWeight(s.topWeight)}kg` : ''
     return `${label}${s.setsCompleted}×${s.totalReps && s.setsCompleted ? Math.round(s.totalReps / s.setsCompleted) : 0}${load}`
