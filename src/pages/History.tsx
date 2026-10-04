@@ -8,6 +8,8 @@ import { MonthCalendar } from '../components/MonthCalendar'
 import { DaySheet } from '../components/DaySheet'
 import { RunSheet } from '../components/RunSheet'
 import { getRuns, getSessions } from '../lib/api'
+import { Unreachable } from '../components/Unreachable'
+import { describe } from '../lib/health'
 import type { Run, WorkoutSession } from '../lib/types'
 import { fromISO, prettyDate, todayISO } from '../lib/format'
 
@@ -20,6 +22,7 @@ export default function History() {
   const [sessions, setSessions] = useState<WorkoutSession[]>([])
   const [runs, setRuns] = useState<Run[]>([])
   const [loading, setLoading] = useState(true)
+  const [err, setErr] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
   const [view, setView] = useState<View>(() => (localStorage.getItem(VIEW_KEY) as View) ?? 'calendar')
   const [planOpen, setPlanOpen] = useState(false)
@@ -31,8 +34,12 @@ export default function History() {
   const [editingRun, setEditingRun] = useState<Run | null>(null)
 
   const load = useCallback(async () => {
-    const [s, r] = await Promise.all([getSessions(400), getRuns(400)])
-    setSessions(s); setRuns(r); setLoading(false)
+    setErr(null)
+    try {
+      const [s, r] = await Promise.all([getSessions(400), getRuns(400)])
+      setSessions(s); setRuns(r)
+    } catch (e) { setErr(describe(e)) }
+    finally { setLoading(false) }
   }, [])
   useEffect(() => { load() }, [load])
 
@@ -78,7 +85,9 @@ export default function History() {
           options={[{ value: 'calendar', label: 'Calendar' }, { value: 'list', label: 'List' }]}
         />
 
-        {loading ? <Spinner /> : view === 'calendar' ? (
+        {loading ? <Spinner />
+          : err ? <Unreachable onRetry={load} detail={err} />
+          : view === 'calendar' ? (
           <MonthCalendar
             year={cursor.year}
             month={cursor.month}

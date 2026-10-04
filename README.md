@@ -76,6 +76,14 @@ it can't block everything behind it. The header shows `Saving` / `Offline` /
 `src/lib/cache.ts` keeps a copy of each opened workout so a session can be worked
 through underground and synced when you resurface.
 
+`src/lib/health.ts` tracks whether reads are getting through. When one fails the
+app says so rather than spinning: a cached copy is shown behind a "last saved
+copy" banner where one exists, and a full "can't reach your data" state with a
+retry where one doesn't. Page-level reads are capped at 8 seconds, because
+supabase-js retries internally and would otherwise leave the spinner up for
+much longer. After repeated failures the message names the most common cause —
+the Supabase free tier pausing the project for inactivity.
+
 ## Local development
 
 ```bash

@@ -1,11 +1,35 @@
 import { supabase } from './supabase'
 import { enqueue } from './queue'
 import { cacheGet, cacheSet } from './cache'
+import { markReachable, markUnreachable } from './health'
 import type {
   AppSettings, Exercise, LastPerformance, Program, Run, SessionExercise, Side,
   TemplateExercise, WorkoutSession, WorkoutTemplate,
 } from './types'
 import { toISO, todayISO } from './format'
+
+/**
+ * supabase-js retries internally before surfacing a connection failure, which
+ * left the user staring at a spinner for ten seconds or more before the app
+ * admitted anything was wrong. Cap page-level reads so the failure is visible
+ * quickly; the underlying request is abandoned, not cancelled, which is fine
+ * for a read.
+ */
+const READ_TIMEOUT_MS = 8000
+
+async function q<T>(
+  builder: PromiseLike<{ data: T | null; error: unknown }>,
+): Promise<{ data: T | null; error: unknown }> {
+  try {
+    return await Promise.race([
+      builder,
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('The server took too long to answer.')), READ_TIMEOUT_MS)),
+    ])
+  } catch (error) {
+    return { data: null, error }
+  }
+}
 
 const newId = () =>
   (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`)
@@ -13,26 +37,30 @@ const newId = () =>
 /* ---------------- Templates & exercises ---------------- */
 
 export async function getTemplates(programId?: string): Promise<WorkoutTemplate[]> {
-  let q = supabase.from('workout_templates').select('*').eq('archived', false)
-  if (programId) q = q.eq('program_id', programId)
-  const { data, error } = await q.order('sort_order')
+  let builder = supabase.from('workout_templates').select('*').eq('archived', false)
+  if (programId) builder = builder.eq('program_id', programId)
+  const { data, error } = await q<WorkoutTemplate[]>(builder.order('sort_order'))
   if (error) {
     const cached = cacheGet<WorkoutTemplate[]>('templates')
+    markUnreachable(error, Boolean(cached))
     if (cached) return cached
     throw error
   }
+  markReachable()
   cacheSet('templates', data)
   return data as WorkoutTemplate[]
 }
 
 export async function getExercises(): Promise<Exercise[]> {
-  const { data, error } = await supabase
-    .from('exercises').select('*').eq('archived', false).order('name')
+  const { data, error } = await q<Exercise[]>(supabase
+    .from('exercises').select('*').eq('archived', false).order('name'))
   if (error) {
     const cached = cacheGet<Exercise[]>('exercises')
+    markUnreachable(error, Boolean(cached))
     if (cached) return cached
     throw error
   }
+  markReachable()
   cacheSet('exercises', data)
   return data as Exercise[]
 }
@@ -54,7 +82,8 @@ const DEFAULT_SETTINGS: AppSettings = {
 }
 
 export async function getSettings(): Promise<AppSettings> {
-  const { data, error } = await supabase.from('app_settings').select('*').eq('id', 1).maybeSingle()
+  const { data, error } = await q<AppSettings>(
+    supabase.from('app_settings').select('*').eq('id', 1).maybeSingle())
   if (error || !data) {
     return cacheGet<AppSettings>('settings') ?? DEFAULT_SETTINGS
   }
@@ -71,32 +100,36 @@ export async function saveSettings(patch: Partial<AppSettings>) {
 /* ---------------- Sessions ---------------- */
 
 export async function getSessions(limit = 100): Promise<WorkoutSession[]> {
-  const { data, error } = await supabase
+  const { data, error } = await q<WorkoutSession[]>(supabase
     .from('workout_sessions').select('*')
     .order('scheduled_date', { ascending: false })
-    .limit(limit)
+    .limit(limit))
   if (error) {
     const cached = cacheGet<WorkoutSession[]>('sessions')
+    markUnreachable(error, Boolean(cached))
     if (cached) return cached
     throw error
   }
+  markReachable()
   cacheSet('sessions', data)
   return data as WorkoutSession[]
 }
 
 export async function getSession(id: string): Promise<WorkoutSession> {
-  const { data, error } = await supabase
+  const { data, error } = await q<WorkoutSession>(supabase
     .from('workout_sessions')
     .select('*, session_exercises(*, session_sets(*))')
     .eq('id', id)
-    .single()
+    .single())
 
   if (error || !data) {
     // Offline: fall back to the copy taken when the workout was last opened.
     const cached = cacheGet<WorkoutSession>(`session.${id}`)
+    markUnreachable(error, Boolean(cached))
     if (cached) return cached
     throw error ?? new Error('Workout not found')
   }
+  markReachable()
 
   const s = sortSession(data as WorkoutSession)
   cacheSet(`session.${id}`, s)
@@ -320,13 +353,15 @@ export async function deleteSet(id: string) {
 /* ---------------- Runs ---------------- */
 
 export async function getRuns(limit = 100): Promise<Run[]> {
-  const { data, error } = await supabase
-    .from('runs').select('*').order('date', { ascending: false }).limit(limit)
+  const { data, error } = await q<Run[]>(supabase
+    .from('runs').select('*').order('date', { ascending: false }).limit(limit))
   if (error) {
     const cached = cacheGet<Run[]>('runs')
+    markUnreachable(error, Boolean(cached))
     if (cached) return cached
     throw error
   }
+  markReachable()
   cacheSet('runs', data)
   return data as Run[]
 }
@@ -489,14 +524,16 @@ export async function getSymmetryHistory(operatedSide: 'left' | 'right'): Promis
 /* ---------------- Programs ---------------- */
 
 export async function getPrograms(includeArchived = false): Promise<Program[]> {
-  let q = supabase.from('programs').select('*')
-  if (!includeArchived) q = q.eq('archived', false)
-  const { data, error } = await q.order('sort_order').order('created_at')
+  let builder = supabase.from('programs').select('*')
+  if (!includeArchived) builder = builder.eq('archived', false)
+  const { data, error } = await q<Program[]>(builder.order('sort_order').order('created_at'))
   if (error) {
     const cached = cacheGet<Program[]>('programs')
+    markUnreachable(error, Boolean(cached))
     if (cached) return cached
     throw error
   }
+  markReachable()
   cacheSet('programs', data)
   return data as Program[]
 }

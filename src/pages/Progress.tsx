@@ -4,6 +4,8 @@ import {
 } from 'recharts'
 import { Header, Page } from '../components/Header'
 import { Empty, Spinner } from '../components/ui'
+import { Unreachable } from '../components/Unreachable'
+import { describe } from '../lib/health'
 import {
   getExerciseHistory, getExercises, getPrograms, getRuns, getSessions, getSettings,
   getSymmetryHistory, type ExerciseHistoryPoint, type SymmetryPoint,
@@ -32,11 +34,16 @@ export default function Progress() {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [symmetry, setSymmetry] = useState<SymmetryPoint[]>([])
   const [rehabActive, setRehabActive] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
 
   useEffect(() => { getPrograms().then(ps => setRehabActive(ps.some(p => p.tracks_knee))).catch(() => {}) }, [])
 
   useEffect(() => {
-    Promise.all([getExercises(), getSessions(200), getRuns(200), getSettings()]).then(([e, s, r, st]) => {
+    Promise.all([getExercises(), getSessions(200), getRuns(200), getSettings()]).catch(e => {
+      setErr(describe(e)); setLoading(false); return null
+    }).then(res => {
+      if (!res) return
+      const [e, s, r, st] = res
       const loadable = e.filter(x => x.loadable)
       setExercises(loadable)
       setSessions(s); setRuns(r); setSettings(st)
@@ -91,6 +98,11 @@ export default function Progress() {
     ? (avgRating.reduce((t, s) => t + s.rating!, 0) / avgRating.length).toFixed(1) : '–'
 
   if (loading) return <><Header title="Progress" /><Spinner /></>
+  if (err) return (
+    <><Header title="Progress" />
+      <Unreachable onRetry={() => window.location.reload()} detail={err} />
+    </>
+  )
 
   return (
     <>

@@ -2,12 +2,14 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Header, Page } from '../components/Header'
 import { Spinner, StatusPill, Stars } from '../components/ui'
+import { Unreachable } from '../components/Unreachable'
 import { PlanSheet } from '../components/PlanSheet'
 import { RunSheet } from '../components/RunSheet'
 import { ensureScheduledSessions, getPrograms, getRuns, getSessions } from '../lib/api'
 import { OverdueActions } from '../components/Overdue'
 import type { Program, Run, WorkoutSession } from '../lib/types'
 import { fmtDistance, fmtPace, longDate, prettyDate, todayISO } from '../lib/format'
+import { describe } from '../lib/health'
 
 export default function Home() {
   const [sessions, setSessions] = useState<WorkoutSession[]>([])
@@ -16,10 +18,19 @@ export default function Home() {
   const [planOpen, setPlanOpen] = useState(false)
   const [runOpen, setRunOpen] = useState(false)
   const [programs, setPrograms] = useState<Program[]>([])
+  const [err, setErr] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    const [s, r, p] = await Promise.all([getSessions(60), getRuns(10), getPrograms()])
-    setSessions(s); setRuns(r); setPrograms(p); setLoading(false)
+    setErr(null)
+    try {
+      const [s, r, p] = await Promise.all([getSessions(60), getRuns(10), getPrograms()])
+      setSessions(s); setRuns(r); setPrograms(p)
+    } catch (e) {
+      // Without this the page sat on its spinner forever and said nothing.
+      setErr(describe(e))
+    } finally {
+      setLoading(false)
+    }
   }, [])
 
   useEffect(() => { load() }, [load])
@@ -61,7 +72,8 @@ export default function Home() {
     <>
       <Header title="Workouts" subtitle={longDate(today)} />
       <Page>
-        {loading ? <Spinner label="Loading your plan" /> : (
+        {loading ? <Spinner label="Loading your plan" />
+          : err ? <Unreachable onRetry={load} detail={err} /> : (
           <>
             {/* Next up */}
             {next ? (

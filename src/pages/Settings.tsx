@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { Header, Page } from '../components/Header'
 import { StravaCard } from '../components/StravaCard'
 import { Spinner } from '../components/ui'
+import { Unreachable } from '../components/Unreachable'
+import { describe } from '../lib/health'
 import { getPrograms, getSettings, saveSettings } from '../lib/api'
 import type { AppSettings, Program } from '../lib/types'
 
@@ -10,11 +12,13 @@ export default function Settings() {
   const [programs, setPrograms] = useState<Program[]>([])
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [loading, setLoading] = useState(true)
+  const [err, setErr] = useState<string | null>(null)
 
   useEffect(() => {
-    Promise.all([getPrograms(), getSettings()]).then(([ps, st]) => {
-      setPrograms(ps); setSettings(st); setLoading(false)
-    })
+    Promise.all([getPrograms(), getSettings()])
+      .then(([ps, st]) => { setPrograms(ps); setSettings(st) })
+      .catch(e => setErr(describe(e)))
+      .finally(() => setLoading(false))
   }, [])
 
   const patch = (p: Partial<AppSettings>) => {
@@ -28,7 +32,8 @@ export default function Settings() {
     <>
       <Header title="Settings" action={<span className="w-11" />} />
       <Page>
-        {loading || !settings ? <Spinner /> : (
+        {err ? <Unreachable onRetry={() => window.location.reload()} detail={err} />
+          : loading || !settings ? <Spinner /> : (
           <>
             <Link to="/programs" className="card p-4 flex items-center justify-between gap-3 active:scale-[.99] transition">
               <div className="min-w-0">

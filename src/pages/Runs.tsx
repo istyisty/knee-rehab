@@ -4,17 +4,23 @@ import { Empty, Spinner, Stars } from '../components/ui'
 import { RunSheet } from '../components/RunSheet'
 import { StravaCard } from '../components/StravaCard'
 import { getRuns } from '../lib/api'
+import { Unreachable } from '../components/Unreachable'
+import { describe } from '../lib/health'
 import type { Run } from '../lib/types'
 import { fmtDistance, fmtDuration, fmtPace, prettyDate } from '../lib/format'
 
 export default function Runs() {
   const [runs, setRuns] = useState<Run[]>([])
   const [loading, setLoading] = useState(true)
+  const [err, setErr] = useState<string | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [editing, setEditing] = useState<Run | null>(null)
 
   const load = useCallback(async () => {
-    setRuns(await getRuns(200)); setLoading(false)
+    setErr(null)
+    try { setRuns(await getRuns(200)) }
+    catch (e) { setErr(describe(e)) }
+    finally { setLoading(false) }
   }, [])
   useEffect(() => { load() }, [load])
 
@@ -35,7 +41,9 @@ export default function Runs() {
       <Page>
         <StravaCard onSynced={load} />
 
-        {loading ? <Spinner /> : runs.length === 0 ? (
+        {loading ? <Spinner />
+          : err ? <Unreachable onRetry={load} detail={err} />
+          : runs.length === 0 ? (
           <Empty
             title="No runs yet"
             body="Log one by hand, or connect Strava and let them pull in automatically."

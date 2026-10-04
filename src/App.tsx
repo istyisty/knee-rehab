@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { configured } from './lib/supabase'
 import { Spinner } from './components/ui'
+import { StaleBanner } from './components/Unreachable'
 import Home from './pages/Home'
 import SessionPage from './pages/Session'
 import History from './pages/History'
@@ -32,6 +33,7 @@ export default function App() {
 
   return (
     <div className="min-h-full flex flex-col">
+      <StaleBanner />
       <main className={`flex-1 ${hideNav ? '' : 'pb-32'}`}>
         <Suspense fallback={<Spinner />}>
         <Routes>

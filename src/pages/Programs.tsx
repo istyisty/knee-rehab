@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { Header, Page } from '../components/Header'
 import { Empty, Spinner } from '../components/ui'
 import { getPrograms, getTemplates } from '../lib/api'
+import { Unreachable } from '../components/Unreachable'
+import { describe } from '../lib/health'
 import type { Program, WorkoutTemplate } from '../lib/types'
 import { WEEKDAY_LABELS } from '../lib/format'
 
@@ -10,8 +12,11 @@ export default function Programs() {
   const [programs, setPrograms] = useState<Program[]>([])
   const [workouts, setWorkouts] = useState<Record<string, WorkoutTemplate[]>>({})
   const [loading, setLoading] = useState(true)
+  const [err, setErr] = useState<string | null>(null)
 
   const load = useCallback(async () => {
+    setErr(null)
+    try {
     const ps = await getPrograms()
     setPrograms(ps)
     const all = await getTemplates()
@@ -21,7 +26,8 @@ export default function Programs() {
       grouped[t.program_id] = [...(grouped[t.program_id] ?? []), t]
     })
     setWorkouts(grouped)
-    setLoading(false)
+    } catch (e) { setErr(describe(e)) }
+    finally { setLoading(false) }
   }, [])
 
   useEffect(() => { load() }, [load])
@@ -38,7 +44,9 @@ export default function Programs() {
         }
       />
       <Page>
-        {loading ? <Spinner /> : programs.length === 0 ? (
+        {loading ? <Spinner />
+          : err ? <Unreachable onRetry={load} detail={err} />
+          : programs.length === 0 ? (
           <Empty
             title="No programs yet"
             body="A program is a set of workouts you run to a schedule — a rehab block, a strength split, whatever you're doing."
