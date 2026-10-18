@@ -56,6 +56,8 @@ export interface TemplateExercise {
   /** Upper bound, when the program prescribes a range. */
   target_reps_max: number | null
   sort_order: number
+  /** How the program wants it done — rest, tempo, RIR, band colour. */
+  notes: string | null
   exercises?: Exercise
 }
 
@@ -150,4 +152,6 @@ export interface LastPerformance {
   }[]
   /** every prescribed set was completed at the target reps */
   hitAllTargets: boolean
+  /** what each individual set actually was, so today's rows can show it */
+  sets: { set_number: number; side: Side; reps: number | null; weight: number | null }[]
 }

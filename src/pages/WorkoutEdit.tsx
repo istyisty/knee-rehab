@@ -244,6 +244,18 @@ export default function WorkoutEdit() {
                     </button>
                   </div>
 
+                  <input
+                    className="field h-10 mt-2 text-xs"
+                    value={row.notes ?? ''}
+                    aria-label={`Notes for ${row.exercises?.name ?? 'exercise'}`}
+                    placeholder="How to do it — rest, tempo, band…"
+                    onChange={e => {
+                      const notes = e.target.value || null
+                      setItems(prev => prev.map(x => x.id === row.id ? { ...x, notes } : x))
+                      updateTemplateExercise(row.id, { notes })
+                    }}
+                  />
+
                   <button
                     onClick={() => {
                       const max = row.target_reps_max == null ? row.target_reps + 2 : null

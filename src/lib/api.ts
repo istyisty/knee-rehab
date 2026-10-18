@@ -192,6 +192,9 @@ export async function planSession(templateId: string, date: string): Promise<str
     target_sets: te.target_sets,
     target_reps: te.target_reps,
     target_reps_max: te.target_reps_max ?? null,
+    // The prescription travels with the session, so changing the template
+    // later never rewrites what you were actually told to do on the day.
+    notes: te.notes ?? null,
     sort_order: i,
   }))
 
@@ -255,7 +258,7 @@ export async function getLastPerformance(
 
   const { data, error } = await supabase
     .from('session_exercises')
-    .select('id, exercise_id, target_sets, target_reps, session_sets(side, reps, weight, completed, target_reps), workout_sessions!inner(id, scheduled_date, status, knee_pain)')
+    .select('id, exercise_id, target_sets, target_reps, session_sets(set_number, side, reps, weight, completed, target_reps), workout_sessions!inner(id, scheduled_date, status, knee_pain)')
     .in('exercise_id', exerciseIds)
     .eq('workout_sessions.status', 'completed')
     .lte('workout_sessions.scheduled_date', beforeDate)
@@ -297,6 +300,17 @@ export async function getLastPerformance(
       knee_pain: row.workout_sessions.knee_pain,
       sides: [...bySide.entries()].map(([side, v]) => ({ side, ...v })),
       hitAllTargets: hitAll,
+      // Only completed sets: an untouched row from last time says nothing
+      // about what to aim for today.
+      sets: (row.session_sets ?? [])
+        .filter((s: any) => s.completed)
+        .map((s: any) => ({
+          set_number: Number(s.set_number),
+          side: (s.side ?? 'both') as Side,
+          reps: s.reps == null ? null : Number(s.reps),
+          weight: s.weight == null ? null : Number(s.weight),
+        }))
+        .sort((a: any, b: any) => a.set_number - b.set_number),
     }
   }
   return out

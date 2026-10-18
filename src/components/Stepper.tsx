@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
  * Numeric input with -/+ shoulders. Keeps a local string while focused so
  * clearing the field to type a new value doesn't fight the parent state.
  */
-export function Stepper({ value, onChange, step = 1, min = 0, max, suffix, placeholder, compact }: {
+export function Stepper({ value, onChange, step = 1, min = 0, max, suffix, placeholder, compact, tight }: {
   value: number | null
   onChange: (v: number | null) => void
   step?: number
@@ -13,6 +13,8 @@ export function Stepper({ value, onChange, step = 1, min = 0, max, suffix, place
   suffix?: string
   placeholder?: string
   compact?: boolean
+  /** Narrower shoulders, for rows sharing their width with a history column. */
+  tight?: boolean
 }) {
   const [draft, setDraft] = useState<string>(value == null ? '' : String(value))
   const [focused, setFocused] = useState(false)
@@ -33,7 +35,7 @@ export function Stepper({ value, onChange, step = 1, min = 0, max, suffix, place
   const h = compact ? 'h-11' : 'h-12'
   // Narrow shoulders but full height: 44px of vertical target is what makes
   // these tappable, and the width is needed by the number itself.
-  const shoulder = compact ? 'w-[30px]' : 'w-10'
+  const shoulder = tight ? 'w-[26px]' : compact ? 'w-[30px]' : 'w-10'
   return (
     <div className={`flex items-stretch rounded-xl bg-ink-850 border border-ink-700 overflow-hidden ${h}`}>
       <button

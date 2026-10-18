@@ -238,6 +238,10 @@ function ExerciseCard({
   // Group by set number so a single-leg set shows L and R together.
   const setNumbers = [...new Set(sets.map(s => s.set_number))].sort((a, b) => a - b)
 
+  // Last session's numbers, set by set, so each row shows what it has to beat.
+  const prevBySet = new Map((last?.sets ?? []).map(p => [`${p.set_number}.${p.side}`, p]))
+  const hasPrev = prevBySet.size > 0
+
   const addAnother = () => {
     const next = (setNumbers[setNumbers.length - 1] ?? 0) + 1
     for (const side of sides) {
@@ -267,6 +271,9 @@ function ExerciseCard({
             {exercise.target_sets} × {repTarget} {unitLabel}
             {exercise.unilateral && ' per side'}
           </p>
+          {exercise.notes && (
+            <p className="text-[11px] text-ink-400 mt-1.5 leading-snug">{exercise.notes}</p>
+          )}
           {cue && <p className="text-[11px] text-ink-600 mt-1.5 leading-snug">{cue}</p>}
         </div>
         <span className="chip bg-ink-850 border border-ink-700 text-ink-500 tabular-nums shrink-0">{done}/{sets.length}</span>
@@ -279,8 +286,9 @@ function ExerciseCard({
       )}
 
       <div className="px-4 pb-4 space-y-2">
-        <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-ink-600 px-2">
-          <span className="w-6 shrink-0">{exercise.unilateral ? 'Side' : 'Set'}</span>
+        <div className={`flex items-center text-[10px] font-semibold uppercase tracking-wide text-ink-600 px-2 ${hasPrev ? 'gap-1' : 'gap-1.5'}`}>
+          <span className={`${hasPrev ? 'w-5' : 'w-6'} shrink-0`}>{exercise.unilateral ? 'Side' : 'Set'}</span>
+          {hasPrev && <span className="w-[34px] shrink-0 text-right">Last</span>}
           <span className="flex-1 text-center">{unitLabel}</span>
           {exercise.loadable && <span className="flex-1 text-center">kg</span>}
           <span className="w-11 shrink-0" />
@@ -295,6 +303,8 @@ function ExerciseCard({
                 <SetRow
                   key={set.id}
                   set={set}
+                  prev={prevBySet.get(`${n}.${side}`)}
+                  showPrev={hasPrev}
                   placeholder={repTarget}
                   label={exercise.unilateral ? SIDE_LABEL[side] : String(n)}
                   operated={exercise.unilateral && operatedSide === side}
@@ -345,8 +355,11 @@ function LastTime({ last, loadable, unit }: { last: LastPerformance; loadable: b
   )
 }
 
-function SetRow({ set, label, placeholder, operated, loadable, locked, restOnTick, onChange }: {
+function SetRow({ set, prev, showPrev, label, placeholder, operated, loadable, locked, restOnTick, onChange }: {
   set: SessionSet
+  /** the same set from the last time this exercise was done */
+  prev?: { reps: number | null; weight: number | null }
+  showPrev: boolean
   label: string
   placeholder: string
   operated: boolean
@@ -387,19 +400,33 @@ function SetRow({ set, label, placeholder, operated, loadable, locked, restOnTic
   }
 
   return (
-    <div className={`flex items-center gap-1.5 rounded-xl px-1.5 py-1.5 transition ${set.completed ? 'bg-mint-500/[0.07]' : ''}`}>
-      <span className={`w-6 shrink-0 text-center text-xs font-bold tabular-nums ${
+    <div className={`flex items-center rounded-xl px-1.5 py-1.5 transition ${showPrev ? 'gap-1' : 'gap-1.5'} ${set.completed ? 'bg-mint-500/[0.07]' : ''}`}>
+      <span className={`${showPrev ? 'w-5' : 'w-6'} shrink-0 text-center text-xs font-bold tabular-nums ${
         set.completed ? 'text-mint-400' : operated ? 'text-amber-400' : 'text-ink-500'
       }`}>
         {label}
       </span>
+      {showPrev && (
+        <span className="w-[34px] shrink-0 text-right tabular-nums leading-[1.15]">
+          {prev ? (
+            <>
+              <span className="block text-[11px] text-ink-500">{prev.reps ?? '–'}</span>
+              {loadable && prev.weight != null && (
+                <span className="block text-[9px] text-ink-600">{fmtWeight(prev.weight)}kg</span>
+              )}
+            </>
+          ) : (
+            <span className="block text-[11px] text-ink-700">–</span>
+          )}
+        </span>
+      )}
       <div className="flex-1 min-w-0">
-        <Stepper compact value={set.reps} onChange={v => setField('reps', v)}
+        <Stepper compact tight={showPrev} value={set.reps} onChange={v => setField('reps', v)}
           placeholder={placeholder} />
       </div>
       {loadable && (
         <div className="flex-1 min-w-0">
-          <Stepper compact value={set.weight} onChange={v => setField('weight', v)} step={2.5} placeholder="0" />
+          <Stepper compact tight={showPrev} value={set.weight} onChange={v => setField('weight', v)} step={2.5} placeholder="0" />
         </div>
       )}
       <button

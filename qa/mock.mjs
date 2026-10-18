@@ -15,7 +15,7 @@ export function makeDb() {
 
   const exercises = [
     ex('Crab Walk', 'warmup', 'reps', false, false, 'glutes', 'band', 2, 15, 'Band above knees, stay low'),
-    ex('Split Squat Iso', 'warmup', 'seconds', true, false, 'quads', 'bodyweight', 4, 30, 'Hold the bottom of a split squat'),
+    ex('Split Squat Iso', 'warmup', 'reps', true, false, 'quads', 'bodyweight', 3, 4, 'Hold the bottom of a split squat: 20 seconds on, 20 seconds off'),
     ex('Inner Range Quads', 'warmup', 'reps', true, false, 'quads', 'bodyweight', 2, 12, 'Towel under the knee'),
     ex('SL Pogos', 'plyo', 'reps', true, false, 'calves', 'bodyweight', 2, 20, 'One leg, stiff ankle'),
     ex('SL Drop from Step', 'plyo', 'reps', true, false, 'quads', 'bodyweight', 2, 5, 'Absorb softly, hold the landing'),
@@ -35,6 +35,14 @@ export function makeDb() {
     ex('Plank', 'main', 'seconds', false, false, 'core', 'bodyweight', 3, 45, 'Ribs down'),
     ex('Farmer Carry', 'main', 'metres', false, true, 'full body', 'dumbbell', 3, 40, 'Tall posture'),
     ex('Couch Stretch', 'cooldown', 'seconds', true, false, 'quads', 'bodyweight', 2, 45, 'Tuck the pelvis'),
+    ex('Banded Straight Leg Raise', 'warmup', 'reps', true, false, 'quads', 'band', 3, 15, 'Three second hold at the top'),
+    ex('Leg Press', 'main', 'reps', false, true, 'quads', 'machine', 4, 8, 'Feet mid platform'),
+    ex('Leg Extension - Single Leg', 'main', 'reps', true, true, 'quads', 'machine', 4, 8, 'Control the way down'),
+    ex('Hamstring Curl - Single Leg', 'main', 'reps', true, true, 'hamstrings', 'machine', 4, 8, 'Control the way down'),
+    ex('B Stance RDL', 'main', 'reps', true, true, 'hamstrings', 'dumbbell', 4, 8, 'Back foot kickstand, hinge at the hip'),
+    ex('Pogos', 'plyo', 'reps', false, false, 'calves', 'bodyweight', 2, 20, 'Stiff ankles, minimal ground contact'),
+    ex('Drop Jump - Single Leg', 'plyo', 'reps', true, false, 'quads', 'bodyweight', 2, 5, 'Absorb softly, hold the landing'),
+    ex('Single Leg Jump', 'plyo', 'reps', true, false, 'quads', 'bodyweight', 2, 3, 'Jump for distance, stick the landing'),
   ]
 
   const rehab = {
@@ -44,31 +52,36 @@ export function makeDb() {
   }
 
   const templates = [
-    { id: 'tpl-w', program_id: rehab.id, name: 'Warm Up and Jumps', kind: 'warmup', description: 'Done three times a week: before each strength session and before the run', include_warmup: false, archived: false, sort_order: 0 },
-    { id: 'tpl-a', program_id: rehab.id, name: 'Strength A', kind: 'strength', description: 'Bulgarian split squat focus', include_warmup: true, archived: false, sort_order: 1 },
-    { id: 'tpl-b', program_id: rehab.id, name: 'Strength B', kind: 'strength', description: 'Hip thrust and pistol squat focus', include_warmup: true, archived: false, sort_order: 2 },
+    { id: 'tpl-w', program_id: rehab.id, name: 'Warm Up', kind: 'warmup', description: 'Done before every session', include_warmup: false, archived: false, sort_order: 0 },
+    { id: 'tpl-a', program_id: rehab.id, name: 'Strength A - Gym', kind: 'strength', description: 'Machines: leg press, extension, curl, calf', include_warmup: true, archived: false, sort_order: 1 },
+    { id: 'tpl-b', program_id: rehab.id, name: 'Strength B - Home', kind: 'strength', description: 'Dumbbells at home: RDL, split squat, thrust, step up', include_warmup: true, archived: false, sort_order: 2 },
+    { id: 'tpl-p', program_id: rehab.id, name: 'Plyos', kind: 'strength', description: 'Jumps, twice a week', include_warmup: true, archived: false, sort_order: 3 },
   ]
 
   const byName = n => exercises.find(e => e.name === n)
-  const te = (tpl, name, s, r, o, rMax = null) => ({
+  const te = (tpl, name, s, r, o, rMax = null, notes = null) => ({
     id: uid('te'), template_id: tpl, exercise_id: byName(name).id,
-    target_sets: s, target_reps: r, target_reps_max: rMax, sort_order: o,
+    target_sets: s, target_reps: r, target_reps_max: rMax, sort_order: o, notes,
   })
 
+  const RIR = '2 RIR \u00b7 90s rest'
   const templateExercises = [
-    te('tpl-w', 'Crab Walk', 2, 15, 0),
-    te('tpl-w', 'Split Squat Iso', 4, 30, 1),
-    te('tpl-w', 'Inner Range Quads', 2, 12, 2),
-    te('tpl-w', 'SL Pogos', 2, 20, 3),
-    te('tpl-w', 'SL Drop from Step', 2, 5, 4),
-    te('tpl-w', 'Drop Jumps', 2, 5, 5),
-    te('tpl-a', 'Bulgarian Split Squat', 4, 8, 0),
-    te('tpl-a', 'SL RDL', 3, 8, 1),
-    te('tpl-a', 'Step Up', 3, 8, 2),
-    te('tpl-a', 'Calf Raise', 3, 20, 3),
-    te('tpl-b', 'Hip Thrust', 3, 8, 0),
-    te('tpl-b', 'Pistol Squat', 4, 8, 1),
-    te('tpl-b', 'Hamstring Bridge', 3, 8, 2),
+    te('tpl-w', 'Inner Range Quads', 3, 12, 0, null, '90s rest \u00b7 heavy green band'),
+    te('tpl-w', 'Banded Straight Leg Raise', 3, 15, 1, null, '90s rest \u00b7 3s hold at the top'),
+    te('tpl-w', 'Split Squat Iso', 3, 4, 2, null, '90s rest \u00b7 bodyweight \u00b7 20s on, 20s off'),
+    te('tpl-w', 'Crab Walk', 3, 12, 3, null, '90s rest \u00b7 band'),
+    te('tpl-a', 'Leg Press', 4, 8, 0, null, RIR),
+    te('tpl-a', 'Leg Extension - Single Leg', 4, 8, 1, null, RIR),
+    te('tpl-a', 'Hamstring Curl - Single Leg', 4, 8, 2, null, RIR),
+    te('tpl-a', 'Calf Raise', 4, 8, 3, null, RIR),
+    te('tpl-b', 'B Stance RDL', 4, 8, 0, null, RIR),
+    te('tpl-b', 'Bulgarian Split Squat', 4, 8, 1, null, RIR),
+    te('tpl-b', 'Hip Thrust', 4, 8, 2, null, RIR),
+    te('tpl-b', 'Step Up', 4, 8, 3, null, RIR),
+    te('tpl-p', 'Pogos', 2, 20, 0, null, 'Twice a week'),
+    te('tpl-p', 'SL Pogos', 2, 10, 1, null, 'Twice a week'),
+    te('tpl-p', 'Drop Jump - Single Leg', 2, 5, 2, null, 'Twice a week'),
+    te('tpl-p', 'Single Leg Jump', 2, 3, 3, null, 'Twice a week'),
   ]
 
   const push = {
@@ -97,16 +110,16 @@ export function makeDb() {
   })
 
   const sessions = [
-    mk('s1', 'tpl-a', 'Strength A', iso(0), 'in_progress', { started_at: new Date().toISOString() }),
-    mk('s2', 'tpl-b', 'Strength B', iso(2), 'planned'),
-    mk('s3', 'tpl-b', 'Strength B', iso(-3), 'completed', { rating: 4, difficulty: 7, knee_pain: 2, swelling: 'mild', notes: 'Felt strong, slight ache on the last set of pistols.' }),
-    mk('s4', 'tpl-a', 'Strength A', iso(-6), 'completed', { rating: 3, difficulty: 6, knee_pain: 3, swelling: 'none' }),
-    mk('s5', 'tpl-a', 'Strength A', iso(-10), 'completed', { rating: 5, difficulty: 5, knee_pain: 4, swelling: 'mild' }),
+    mk('s1', 'tpl-a', 'Strength A - Gym', iso(0), 'in_progress', { started_at: new Date().toISOString() }),
+    mk('s2', 'tpl-b', 'Strength B - Home', iso(2), 'planned'),
+    mk('s3', 'tpl-b', 'Strength B - Home', iso(-3), 'completed', { rating: 4, difficulty: 7, knee_pain: 2, swelling: 'mild', notes: 'Felt strong, slight ache on the last set of pistols.' }),
+    mk('s4', 'tpl-a', 'Strength A - Gym', iso(-6), 'completed', { rating: 3, difficulty: 6, knee_pain: 3, swelling: 'none' }),
+    mk('s5', 'tpl-a', 'Strength A - Gym', iso(-10), 'completed', { rating: 5, difficulty: 5, knee_pain: 4, swelling: 'mild' }),
   ]
 
   const sessionExercises = []
   const sessionSets = []
-  for (const [tplId, sessionId, doneRatio] of [['tpl-a', 's1', 0.45], ['tpl-b', 's3', 1]]) {
+  for (const [tplId, sessionId, doneRatio] of [['tpl-a', 's1', 0.45], ['tpl-b', 's3', 1], ['tpl-a', 's4', 1]]) {
     const rows = templateExercises.filter(t => t.template_id === 'tpl-w' && tplId !== 'tpl-w')
       .concat(templateExercises.filter(t => t.template_id === tplId))
     rows.forEach((row, i) => {
@@ -116,7 +129,7 @@ export function makeDb() {
         id: seId, session_id: sessionId, exercise_id: e.id, name: e.name, block: e.block,
         unit: e.unit, unilateral: e.unilateral, loadable: e.loadable,
         target_sets: row.target_sets, target_reps: row.target_reps,
-        target_reps_max: row.target_reps_max ?? null, sort_order: i, notes: null,
+        target_reps_max: row.target_reps_max ?? null, sort_order: i, notes: row.notes ?? null,
       })
       const sides = e.unilateral ? ['left', 'right'] : ['both']
       for (let n = 1; n <= row.target_sets; n++) {
@@ -125,7 +138,9 @@ export function makeDb() {
           sessionSets.push({
             id: uid('ss'), session_exercise_id: seId, set_number: n, side,
             target_reps: row.target_reps, reps: done ? row.target_reps : null,
-            weight: e.loadable ? (side === 'right' ? 12.5 : 15) : null,
+            // Weight climbs across the sets so the per-set history is
+            // distinguishable, not four identical numbers.
+            weight: e.loadable ? (side === 'right' ? 10 : 12.5) + (n - 1) * 2.5 : null,
             completed: done, completed_at: null, notes: null,
           })
         }
