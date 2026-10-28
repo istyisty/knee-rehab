@@ -239,7 +239,8 @@ function ExerciseCard({
   const setNumbers = [...new Set(sets.map(s => s.set_number))].sort((a, b) => a - b)
 
   // Last session's numbers, set by set, so each row shows what it has to beat.
-  const prevBySet = new Map((last?.sets ?? []).map(p => [`${p.set_number}.${p.side}`, p]))
+  const prevBySet = new Map(
+    (last?.sets ?? []).filter(p => p.completed).map(p => [`${p.set_number}.${p.side}`, p]))
   const hasPrev = prevBySet.size > 0
 
   const addAnother = () => {
@@ -331,25 +332,99 @@ function ExerciseCard({
   )
 }
 
-/** Last session's numbers for this exercise — the basis for today's decision. */
+/**
+ * Last session's numbers for this exercise — the basis for today's decision.
+ * Collapsed it is the one-line summary; opened it is every set you logged,
+ * because "3×9 @ 12kg" hides which set was the one that fell short.
+ */
 function LastTime({ last, loadable, unit }: { last: LastPerformance; loadable: boolean; unit: string }) {
+  const [open, setOpen] = useState(false)
+
   const parts = last.sides.filter(s => s.setsCompleted > 0).map(s => {
     const label = s.side === 'both' ? '' : `${SIDE_LABEL[s.side]} `
     const load = loadable && s.topWeight != null ? ` @ ${fmtWeight(s.topWeight)}kg` : ''
     return `${label}${s.setsCompleted}×${s.totalReps && s.setsCompleted ? Math.round(s.totalReps / s.setsCompleted) : 0}${load}`
   })
 
+  // Columns follow how it was actually logged, not how it is prescribed now:
+  // an exercise can have changed from two-legged to single-leg since.
+  const sides = [...new Set(last.sets.map(s => s.side))]
+    .sort((a, b) => (a === 'left' ? -1 : b === 'left' ? 1 : a === 'both' ? -1 : 1))
+  const setNumbers = [...new Set(last.sets.map(s => s.set_number))].sort((a, b) => a - b)
+  const bySet = new Map(last.sets.map(s => [`${s.set_number}.${s.side}`, s]))
+  const detail = setNumbers.length > 0
+
+  const cell = (n: number, side: Side) => {
+    const s = bySet.get(`${n}.${side}`)
+    if (!s) return <span className="text-ink-700">–</span>
+    if (!s.completed) return <span className="text-ink-600">skipped</span>
+    return (
+      <span className="text-slate-300">
+        {s.reps ?? '–'}
+        {loadable && s.weight != null && (
+          <span className="text-ink-500"> @ {fmtWeight(s.weight)}kg</span>
+        )}
+      </span>
+    )
+  }
+
   return (
-    <div className="mx-4 mb-3 rounded-xl bg-ink-850/60 border border-ink-800 px-3 py-2">
-      <p className="text-[11px] text-ink-500">
-        <span className="font-semibold text-slate-400">{prettyDate(last.date)}</span>
-        {' · '}{parts.join(' / ')}
-        {last.knee_pain != null && <span> · knee {last.knee_pain}/10</span>}
-      </p>
-      {last.hitAllTargets && (
-        <p className="text-[11px] text-mint-400/90 mt-1">
-          Every set completed at target {unit} — worth considering a step up.
-        </p>
+    <div className="mx-4 mb-3 rounded-xl bg-ink-850/60 border border-ink-800 overflow-hidden">
+      <button
+        type="button"
+        onClick={() => detail && setOpen(o => !o)}
+        aria-expanded={detail ? open : undefined}
+        disabled={!detail}
+        className="w-full text-left px-3 py-2 flex items-start gap-2 disabled:cursor-default"
+      >
+        <span className="flex-1 min-w-0">
+          <span className="block text-[11px] text-ink-500">
+            <span className="font-semibold text-slate-400">{prettyDate(last.date)}</span>
+            {' · '}{parts.join(' / ')}
+            {last.knee_pain != null && <span> · knee {last.knee_pain}/10</span>}
+          </span>
+          {last.hitAllTargets && (
+            <span className="block text-[11px] text-mint-400/90 mt-1">
+              Every set completed at target {unit} — worth considering a step up.
+            </span>
+          )}
+        </span>
+        {detail && (
+          <svg
+            className={`h-4 w-4 shrink-0 mt-0.5 text-ink-600 transition-transform ${open ? 'rotate-180' : ''}`}
+            viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        )}
+      </button>
+
+      {open && detail && (
+        <div className="border-t border-ink-800 px-3 py-2">
+          <table className="w-full text-[11px] tabular-nums">
+            <thead>
+              <tr className="text-[9px] font-semibold uppercase tracking-wide text-ink-600">
+                <th className="text-left font-semibold w-8 pb-1">Set</th>
+                {sides.map(side => (
+                  <th key={side} className="text-left font-semibold pb-1">
+                    {side === 'both' ? unit : SIDE_LABEL[side] === 'L' ? 'Left' : 'Right'}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {setNumbers.map(n => (
+                <tr key={n} className="border-t border-ink-800/60">
+                  <td className="py-1 text-ink-600 font-semibold">{n}</td>
+                  {sides.map(side => (
+                    <td key={side} className="py-1">{cell(n, side)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   )

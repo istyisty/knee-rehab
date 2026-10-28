@@ -153,5 +153,11 @@ export interface LastPerformance {
   /** every prescribed set was completed at the target reps */
   hitAllTargets: boolean
   /** what each individual set actually was, so today's rows can show it */
-  sets: { set_number: number; side: Side; reps: number | null; weight: number | null }[]
+  sets: {
+    set_number: number
+    side: Side
+    reps: number | null
+    weight: number | null
+    completed: boolean
+  }[]
 }

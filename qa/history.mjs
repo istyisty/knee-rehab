@@ -31,6 +31,37 @@ console.log('history column present:', rows.includes('LAST'))
 console.log('per-set weights shown:', rows.filter(r => /^\d+(\.\d+)?kg$/.test(r)).join(', '))
 console.log('they differ set to set:', new Set(rows.filter(r => /kg$/.test(r))).size > 1)
 
+// The summary opens into the full detail of last time, set by set.
+const banner = legExt.getByRole('button', { expanded: false }).first()
+console.log('summary is expandable:', await banner.count() > 0)
+await banner.click()
+await page.waitForTimeout(400)
+await legExt.scrollIntoViewIfNeeded()
+await page.waitForTimeout(300)
+await legExt.screenshot({ path: 'qa/shots/v6-history-expanded.png' })
+const table = legExt.locator('table').first()
+const detail = (await table.innerText()).split('\n').map(r => r.trim()).filter(Boolean)
+console.log('detail rows:', detail.length - 1, '|', detail.join(' | '))
+console.log('every set accounted for:', detail.length - 1 === 4)
+console.log('left and right split out:', /LEFT/.test(detail[0]) && /RIGHT/.test(detail[0]))
+await legExt.getByRole('button', { expanded: true }).first().click()
+await page.waitForTimeout(300)
+console.log('collapses again:', await legExt.locator('table').count() === 0)
+
+// A skipped set says so rather than being dropped from the numbering.
+const skipped = db.session_sets.find(x => {
+  const se = db.session_exercises.find(e => e.id === x.session_exercise_id)
+  return se && se.session_id === 's4' && se.name === 'Calf Raise' && x.set_number === 2
+})
+if (skipped) skipped.completed = false
+await page.reload({ waitUntil: 'networkidle' })
+await page.waitForTimeout(1600)
+const calf = card('Calf Raise')
+await calf.scrollIntoViewIfNeeded()
+await calf.getByRole('button', { expanded: false }).first().click()
+await page.waitForTimeout(400)
+console.log('a missed set is named, not hidden:', (await calf.locator('table').innerText()).includes('skipped'))
+
 // Bodyweight work shows reps only — no stray "nullkg".
 const iso = card('Split Squat Iso')
 await iso.scrollIntoViewIfNeeded()

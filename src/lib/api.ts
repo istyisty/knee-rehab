@@ -300,15 +300,15 @@ export async function getLastPerformance(
       knee_pain: row.workout_sessions.knee_pain,
       sides: [...bySide.entries()].map(([side, v]) => ({ side, ...v })),
       hitAllTargets: hitAll,
-      // Only completed sets: an untouched row from last time says nothing
-      // about what to aim for today.
+      // Skipped sets are kept: the detail view says a set was missed rather
+      // than quietly renumbering what is left.
       sets: (row.session_sets ?? [])
-        .filter((s: any) => s.completed)
         .map((s: any) => ({
           set_number: Number(s.set_number),
           side: (s.side ?? 'both') as Side,
           reps: s.reps == null ? null : Number(s.reps),
           weight: s.weight == null ? null : Number(s.weight),
+          completed: Boolean(s.completed),
         }))
         .sort((a: any, b: any) => a.set_number - b.set_number),
     }
