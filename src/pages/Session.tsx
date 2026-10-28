@@ -3,12 +3,11 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Header } from '../components/Header'
 import { Sheet, Scale10, Spinner, Stars, StatusPill } from '../components/ui'
 import { Stepper } from '../components/Stepper'
-import { RestBar, RestControls } from '../components/RestBar'
+import { RestButton, RestPresets } from '../components/RestTimer'
 import {
   addSet, cacheSession, completeSession, deleteSession, deleteSet, getExercises,
   getLastPerformance, getSession, getSettings, startSession, updateSession, updateSet,
 } from '../lib/api'
-import { startRest } from '../lib/rest'
 import { useWakeLock } from '../lib/hooks'
 import type {
   AppSettings, Exercise, LastPerformance, SessionExercise, SessionSet, Side, Swelling, WorkoutSession,
@@ -130,6 +129,7 @@ export default function SessionPage() {
           </div>
           <span className="text-xs font-bold tabular-nums text-ink-500 shrink-0">{doneSets}/{allSets.length}</span>
           <StatusPill status={session.status} />
+          {inProgress && <RestButton />}
         </div>
       </div>
 
@@ -137,8 +137,6 @@ export default function SessionPage() {
         {session.status === 'planned' && (
           <button onClick={begin} className="btn-primary w-full py-4 text-base">Start workout</button>
         )}
-
-        {inProgress && <RestControls />}
 
         {isDone && <CompletedSummary session={session} onEdit={() => setFinishOpen(true)} />}
 
@@ -157,7 +155,6 @@ export default function SessionPage() {
                   last={ex.exercise_id ? last[ex.exercise_id] : undefined}
                   operatedSide={session.tracks_knee ? (settings?.operated_side ?? null) : null}
                   locked={session.status === 'planned'}
-                  restOnTick={inProgress}
                   onSetChange={patchSetLocal}
                   onLocalAdd={(exId, set) => setSession(prev => prev && ({
                     ...prev,
@@ -180,12 +177,9 @@ export default function SessionPage() {
         )}
       </div>
 
-      {/* One dock: the rest timer stacks above the finish button rather than
-          floating over it at a hand-calculated offset. */}
       {session.status !== 'planned' && (
         <div className="fixed bottom-0 inset-x-0 z-30 bg-ink-950/90 backdrop-blur-xl border-t border-ink-800 pb-dock">
           <div className="mx-auto max-w-md px-4 py-3">
-            <RestBar />
             <button onClick={() => setFinishOpen(true)} className={isDone ? 'btn-ghost w-full py-3.5' : 'btn-primary w-full py-3.5'}>
               {isDone ? 'Edit rating & notes' : 'Finish workout'}
             </button>
@@ -216,14 +210,13 @@ export default function SessionPage() {
 const SIDE_LABEL: Record<Side, string> = { both: '', left: 'L', right: 'R' }
 
 function ExerciseCard({
-  exercise, cue, last, operatedSide, locked, restOnTick, onSetChange, onLocalAdd, onLocalRemove,
+  exercise, cue, last, operatedSide, locked, onSetChange, onLocalAdd, onLocalRemove,
 }: {
   exercise: SessionExercise
   cue?: string
   last?: LastPerformance
   operatedSide: 'left' | 'right' | null
   locked: boolean
-  restOnTick: boolean
   onSetChange: (setId: string, patch: Partial<SessionSet>) => void
   onLocalAdd: (exerciseId: string, set: SessionSet) => void
   onLocalRemove: (exerciseId: string, setIds: string[]) => void
@@ -311,7 +304,6 @@ function ExerciseCard({
                   operated={exercise.unilateral && operatedSide === side}
                   loadable={exercise.loadable}
                   locked={locked}
-                  restOnTick={restOnTick}
                   onChange={patch => onSetChange(set.id, patch)}
                 />
               )
@@ -430,7 +422,7 @@ function LastTime({ last, loadable, unit }: { last: LastPerformance; loadable: b
   )
 }
 
-function SetRow({ set, prev, showPrev, label, placeholder, operated, loadable, locked, restOnTick, onChange }: {
+function SetRow({ set, prev, showPrev, label, placeholder, operated, loadable, locked, onChange }: {
   set: SessionSet
   /** the same set from the last time this exercise was done */
   prev?: { reps: number | null; weight: number | null }
@@ -440,7 +432,6 @@ function SetRow({ set, prev, showPrev, label, placeholder, operated, loadable, l
   operated: boolean
   loadable: boolean
   locked: boolean
-  restOnTick: boolean
   onChange: (patch: Partial<SessionSet>) => void
 }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -470,7 +461,6 @@ function SetRow({ set, prev, showPrev, label, placeholder, operated, loadable, l
     updateSet(set.id, patch as Record<string, unknown>)
     if (next) {
       if (navigator.vibrate) navigator.vibrate(12)
-      if (restOnTick) startRest()
     }
   }
 
@@ -674,6 +664,7 @@ function EditSheet({ open, onClose, session, onSaved, onDelete }: {
           <span className="label">Date</span>
           <input type="date" className="field" value={date} onChange={e => setDate(e.target.value)} />
         </div>
+        <RestPresets />
         <button onClick={save} disabled={busy} className="btn-primary w-full py-3">Save changes</button>
 
         <div className="pt-2 border-t border-ink-800 space-y-2">

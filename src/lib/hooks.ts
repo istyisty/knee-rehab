@@ -42,7 +42,7 @@ export function useRest(): RestState {
 }
 
 export function useSyncStatus(): Status {
-  const [state, setState] = useState<Status>({ state: 'synced', pending: 0, lastError: null })
+  const [state, setState] = useState<Status>({ state: 'synced', pending: 0, lastError: null, stuck: false })
   useEffect(() => subscribeSync(setState), [])
   return state
 }

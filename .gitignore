@@ -10,3 +10,6 @@ qa/shots
 
 # Scratch dir used when syncing into a local clone; safe to delete
 .attic/
+
+# Files the Claude desktop app drops here when it delivers a download
+Claude outputs/

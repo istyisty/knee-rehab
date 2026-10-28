@@ -30,10 +30,17 @@ export interface Status {
   state: SyncState
   pending: number
   lastError: string | null
+  /** A queued write has already failed at least once, so it is not just slow. */
+  stuck: boolean
 }
 
 let queue: Op[] = load()
-let status: Status = { state: queue.length ? 'pending' : 'synced', pending: queue.length, lastError: null }
+let status: Status = {
+  state: queue.length ? 'pending' : 'synced',
+  pending: queue.length,
+  lastError: null,
+  stuck: false,
+}
 let draining = false
 let timer: ReturnType<typeof setInterval> | null = null
 
@@ -46,7 +53,12 @@ function persist() {
 }
 
 function emit(patch: Partial<Status>) {
-  status = { ...status, ...patch, pending: queue.length }
+  status = {
+    ...status,
+    ...patch,
+    pending: queue.length,
+    stuck: queue.some(op => op.attempts > 0),
+  }
   listeners.forEach(fn => fn(status))
 }
 

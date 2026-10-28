@@ -31,8 +31,9 @@ for (let i = 0; i < 3; i++) await ticks.nth(0).click({ timeout: 5000 }).catch(()
 await page.waitForTimeout(600)
 
 const queued = await page.evaluate(() => JSON.parse(localStorage.getItem('kr.queue.v1') ?? '[]').length)
-const pill = await page.locator('header button:has-text("Saving"), header button:has-text("Offline")').count()
+const pill = await page.locator('header button:has-text("Offline"), header button:has-text("Not saved")').count()
 console.log('while offline → queued ops:', queued, '| status pill shown:', pill > 0)
+console.log('no "Saving" noise:', !(await page.locator('header').innerText()).includes('Saving'))
 
 blocked = false
 await page.evaluate(() => window.dispatchEvent(new Event('online')))
