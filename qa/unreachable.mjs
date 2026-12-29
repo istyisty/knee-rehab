@@ -46,7 +46,7 @@ down = false
 await page.getByRole('button', { name: /Try again/ }).click()
 await page.waitForTimeout(2500)
 const recovered = await page.locator('body').innerText()
-console.log('recovers on retry:', recovered.includes('Plan workout') && !/Can't reach your data/.test(recovered))
+console.log('recovers on retry:', recovered.includes('This week') && !/Can't reach your data/.test(recovered))
 await page.screenshot({ path: 'qa/shots/v5-recovered.png' })
 
 // --- 4. With a cached copy: show the data, flag that it may be stale ---
@@ -54,7 +54,7 @@ down = true
 await page.goto(B + '/', { waitUntil: 'domcontentloaded' })
 await page.waitForTimeout(11000)
 const cached = await page.locator('body').innerText()
-console.log('cached copy still rendered:', cached.includes('Plan workout'))
+console.log('cached copy still rendered:', cached.includes('This week'))
 console.log('stale banner shown:', /showing your last saved copy/i.test(cached))
 await page.screenshot({ path: 'qa/shots/v5-stale.png' })
 

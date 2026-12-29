@@ -47,7 +47,7 @@ console.log('still pinned after scrolling:', rb.y > 0 && rb.y < 200)
 await page.screenshot({ path: 'qa/shots/v7-rest-running.png' })
 
 // Nothing overlaps it, and the finish button is untouched.
-const finish = page.getByRole('button', { name: 'Finish workout' })
+const finish = page.getByRole('button', { name: 'Finish workout' }).first()
 const fb = await finish.boundingBox()
 console.log('clear of the finish dock:', rb.y + rb.height < fb.y)
 const hit = await page.evaluate(() => {
@@ -66,7 +66,7 @@ console.log('tapping again stops it:', await idle.count() === 1)
 // The length lives in the workout options sheet now.
 await page.getByRole('button', { name: 'Workout options' }).click()
 await page.waitForTimeout(500)
-const sheet = await page.locator('div.fixed.inset-0.z-50').innerText()
+const sheet = await page.getByRole('dialog').innerText()
 console.log('rest length set from the options sheet:', /rest timer/i.test(sheet) && sheet.includes('1.5m'))
 
 console.log('errors:', errors.length ? errors : 'none')

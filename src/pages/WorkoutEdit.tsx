@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Header, Page } from '../components/Header'
-import { Spinner } from '../components/ui'
+import { Spinner, Toggle } from '../components/ui'
+import { Icon } from '../components/Icon'
+import { useLibrary } from '../lib/plates'
 import { Stepper } from '../components/Stepper'
-import { ExercisePicker, Toggle } from '../components/ExercisePicker'
+import { ExercisePicker } from '../components/ExercisePicker'
 import {
   addTemplateExercise, createTemplate, deleteTemplate, getProgram, getTemplate,
   getTemplateExercises, getTemplates, removeTemplateExercise, reorderTemplateExercises,
@@ -26,6 +28,8 @@ export default function WorkoutEdit() {
   const [loading, setLoading] = useState(true)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [openRow, setOpenRow] = useState<string | null>(null)
+  const { plateFor, refresh } = useLibrary()
 
   const programId = params.get('program') ?? template?.program_id ?? null
 
@@ -59,6 +63,7 @@ export default function WorkoutEdit() {
         include_warmup: kind === 'strength',
         sort_order: Date.now() % 100000,
       })
+      void refresh()
       nav(`/workout/${newId}`, { replace: true })
     } catch (e: any) {
       setErr(e.message ?? 'Could not create that workout')
@@ -103,27 +108,24 @@ export default function WorkoutEdit() {
     nav(programId ? `/program/${programId}` : '/programs', { replace: true })
   }
 
-  if (loading) return <><Header title="Workout" back={-1 as never} /><Spinner /></>
+  if (loading) return <><Header title="Workout" back={() => nav(-1)} /><Spinner /></>
 
   if (isNew) {
     return (
       <>
-        <Header title="New workout" back={() => nav(-1)} action={<span className="w-11" />} />
+        <Header title="New workout" subtitle={program ? `In ${program.name}` : undefined} back={() => nav(-1)} />
         <Page>
-          <p className="text-sm text-ink-500 leading-relaxed">
-            {program ? `Adding to ${program.name}.` : 'This workout won’t belong to a program yet.'}
-          </p>
-          <button onClick={() => create('strength')} className="btn-primary w-full py-4">
-            Build a workout
+          <button onClick={() => create('strength')} className="card w-full p-5 text-left active:scale-[.99] transition">
+            <span className="section block">Build a workout</span>
+            <span className="block mt-1 text-sm text-muted leading-relaxed">Pick exercises from the library and set your targets.</span>
           </button>
-          <button onClick={() => create('warmup')} className="btn-ghost w-full py-4">
-            Build a shared warm up
+          <button onClick={() => create('warmup')} className="card w-full p-5 text-left active:scale-[.99] transition">
+            <span className="section block">Build a shared warm up</span>
+            <span className="block mt-1 text-sm text-muted leading-relaxed">
+              Added to the start of any workout in this program that asks for it, so you only keep it in one place.
+            </span>
           </button>
-          <p className="text-xs text-ink-600 leading-relaxed">
-            A shared warm up gets added automatically to every workout in this program that
-            asks for one, so you only maintain it in one place.
-          </p>
-          {err && <p className="text-sm text-rose-400">{err}</p>}
+          {err && <p className="text-sm text-bad">{err}</p>}
         </Page>
       </>
     )
@@ -131,158 +133,122 @@ export default function WorkoutEdit() {
 
   if (!template) return (
     <><Header title="Workout" back={() => nav(-1)} />
-      <Page><p className="card p-5 text-sm text-rose-400">That workout no longer exists.</p></Page>
+      <Page><p className="card p-5 text-bad">That workout no longer exists.</p></Page>
     </>
   )
 
   const isWarmup = template.kind === 'warmup'
+  const edit = (row: TemplateExercise, p: Partial<TemplateExercise>) => {
+    setItems(prev => prev.map(x => x.id === row.id ? { ...x, ...p } : x))
+    updateTemplateExercise(row.id, p as Record<string, unknown>)
+  }
 
   return (
-    <>
-      <Header
-        title={template.name}
-        subtitle={program ? program.name : 'No program'}
-        back={() => nav(programId ? `/program/${programId}` : '/programs')}
-        action={<span className="w-11" />}
-      />
+    <div className={`plate-${plateFor({ id: template.id, name: template.name }).colour}`}>
+      <Header title={template.name} subtitle={program ? program.name : 'No program'} back={() => nav(-1)} />
       <Page>
-        <section className="card p-4 space-y-4">
-          <div>
-            <span className="label">Name</span>
-            <input className="field" value={template.name}
-              onChange={e => patch({ name: e.target.value })} />
-          </div>
-          <div>
-            <span className="label">Description <span className="normal-case font-normal text-ink-600">(optional)</span></span>
-            <input className="field" value={template.description ?? ''} placeholder="What this session is for"
-              onChange={e => patch({ description: e.target.value || null })} />
-          </div>
-          {!isWarmup && hasWarmup && (
-            <Toggle
-              checked={template.include_warmup}
-              onChange={v => patch({ include_warmup: v })}
-              label="Include the shared warm up"
-              hint="Adds this program's warm up to every session"
-            />
-          )}
-        </section>
-
         <section>
-          <div className="flex items-center justify-between gap-3 mb-2">
-            <h2 className="label mb-0">
-              Exercises <span className="text-ink-600">({items.length})</span>
-            </h2>
-            <button onClick={() => setPickerOpen(true)} className="btn-ghost px-3 h-9 text-xs">+ Add</button>
+          <div className="flex items-center justify-between gap-3 mb-1">
+            <h2 className="section">Exercises</h2>
+            <button onClick={() => setPickerOpen(true)} aria-label="Add an exercise" className="h-11 inline-flex items-center gap-1.5 text-sm font-bold"><Icon name="plus" className="h-4 w-4" weight={3} />Add</button>
           </div>
 
           {items.length === 0 ? (
             <div className="card p-6 text-center">
-              <p className="text-sm text-ink-500">Nothing in here yet.</p>
-              <button onClick={() => setPickerOpen(true)} className="btn-primary mt-4 px-5 py-2.5">
-                Pick from the library
-              </button>
+              <p className="text-muted">Nothing in here yet.</p>
+              <button onClick={() => setPickerOpen(true)} className="btn-primary mt-4 px-6 h-12">Pick from the library</button>
             </div>
           ) : (
-            <div className="space-y-2">
-              {items.map((row, i) => (
-                <div key={row.id} className="card p-3">
-                  <div className="flex items-start gap-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-sm truncate">{row.exercises?.name}</p>
-                      <p className="text-[11px] text-ink-500 mt-0.5">
-                        {row.target_sets} × {fmtRepTarget(row.target_reps, row.target_reps_max)}{' '}
-                        {UNIT_LABEL[row.exercises?.unit ?? 'reps']}
-                        {row.exercises?.unilateral && ' per side'}
-                        {row.exercises?.muscle_group && ` · ${row.exercises.muscle_group}`}
-                      </p>
-                    </div>
-                    <div className="flex flex-col gap-1 shrink-0">
-                      <button onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up"
-                        className="h-7 w-8 grid place-items-center rounded-lg bg-ink-850 border border-ink-700 text-ink-500 disabled:opacity-25">↑</button>
-                      <button onClick={() => move(i, 1)} disabled={i === items.length - 1} aria-label="Move down"
-                        className="h-7 w-8 grid place-items-center rounded-lg bg-ink-850 border border-ink-700 text-ink-500 disabled:opacity-25">↓</button>
-                    </div>
-                  </div>
-
-                  <div className="flex items-end gap-2 mt-3">
-                    <div className="flex-1">
-                      <span className="label">Sets</span>
-                      <Stepper compact value={row.target_sets} min={1}
-                        onChange={v => {
-                          const sets = v ?? 1
-                          setItems(prev => prev.map(x => x.id === row.id ? { ...x, target_sets: sets } : x))
-                          updateTemplateExercise(row.id, { target_sets: sets })
-                        }} />
-                    </div>
-                    <div className="flex-1">
-                      <span className="label">
-                        {UNIT_LABEL[row.exercises?.unit ?? 'reps']}{row.target_reps_max != null ? ' (min)' : ''}
+            <div className="card overflow-hidden divide-y divide-line">
+              {items.map((row, i) => {
+                const open = openRow === row.id
+                const unit = UNIT_LABEL[row.exercises?.unit ?? 'reps']
+                const step = row.exercises?.unit === 'metres' ? 100 : 1
+                return (
+                  <div key={row.id}>
+                    <button onClick={() => setOpenRow(open ? null : row.id)} aria-expanded={open}
+                      className="w-full flex items-center gap-3 px-4 py-3 text-left">
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-bold">{row.exercises?.name}</span>
+                        <span className="block text-[13px] text-muted">
+                          {row.target_sets} × {fmtRepTarget(row.target_reps, row.target_reps_max)} {unit}
+                          {row.exercises?.unilateral && ' each side'}
+                          {!open && row.notes && ` · ${row.notes}`}
+                        </span>
                       </span>
-                      <Stepper compact value={row.target_reps} min={1}
-                        step={row.exercises?.unit === 'metres' ? 100 : 1}
-                        onChange={v => {
-                          const reps = v ?? 1
-                          setItems(prev => prev.map(x => x.id === row.id ? { ...x, target_reps: reps } : x))
-                          updateTemplateExercise(row.id, { target_reps: reps })
-                        }} />
-                    </div>
-                    {row.target_reps_max != null && (
-                      <div className="flex-1">
-                        <span className="label">max</span>
-                        <Stepper compact value={row.target_reps_max} min={row.target_reps}
-                          step={row.exercises?.unit === 'metres' ? 100 : 1}
-                          onChange={v => {
-                            const max = v ?? row.target_reps
-                            setItems(prev => prev.map(x => x.id === row.id ? { ...x, target_reps_max: max } : x))
-                            updateTemplateExercise(row.id, { target_reps_max: max })
-                          }} />
+                      <Icon name="down" className={`h-5 w-5 text-muted shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+                    </button>
+
+                    {open && (
+                      <div className="px-4 pb-4 space-y-3">
+                        <div className="grid gap-2 grid-cols-2">
+                          <div className={row.target_reps_max != null ? 'col-span-2' : ''}>
+                            <span className="label">Sets</span>
+                            <Stepper label="Sets" value={row.target_sets} min={1} onChange={v => edit(row, { target_sets: v ?? 1 })} />
+                          </div>
+                          <div>
+                            <span className="label">{row.target_reps_max != null ? `From (${unit})` : unit[0].toUpperCase() + unit.slice(1)}</span>
+                            <Stepper label={unit} value={row.target_reps} min={1} step={step} onChange={v => edit(row, { target_reps: v ?? 1 })} />
+                          </div>
+                          {row.target_reps_max != null && (
+                            <div>
+                              <span className="label">To</span>
+                              <Stepper label={`Most ${unit}`} value={row.target_reps_max} min={row.target_reps} step={step}
+                                onChange={v => edit(row, { target_reps_max: v ?? row.target_reps })} />
+                            </div>
+                          )}
+                        </div>
+                        <button onClick={() => edit(row, { target_reps_max: row.target_reps_max == null ? row.target_reps + 2 : null })}
+                          className="h-9 text-sm font-bold">
+                          {row.target_reps_max == null ? 'Make it a range' : 'Use a fixed target'}
+                        </button>
+                        <div>
+                          <span className="label">How to do it</span>
+                          <input className="field" value={row.notes ?? ''} aria-label={`Notes for ${row.exercises?.name ?? 'exercise'}`}
+                            placeholder="Rest, tempo, band colour" onChange={e => edit(row, { notes: e.target.value || null })} />
+                        </div>
+                        <div className="flex gap-2">
+                          <button onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className="btn-ghost h-11 w-14"><Icon name="up" className="h-5 w-5" /></button>
+                          <button onClick={() => move(i, 1)} disabled={i === items.length - 1} aria-label="Move down" className="btn-ghost h-11 w-14"><Icon name="down" className="h-5 w-5" /></button>
+                          <button onClick={() => remove(row)} className="btn-danger h-11 px-5 text-sm ml-auto">Remove</button>
+                        </div>
                       </div>
                     )}
-                    <button onClick={() => remove(row)} aria-label="Remove exercise"
-                      className="h-11 w-11 shrink-0 grid place-items-center rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-400 active:scale-90">
-                      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
-                    </button>
                   </div>
-
-                  <input
-                    className="field h-10 mt-2 text-xs"
-                    value={row.notes ?? ''}
-                    aria-label={`Notes for ${row.exercises?.name ?? 'exercise'}`}
-                    placeholder="How to do it — rest, tempo, band…"
-                    onChange={e => {
-                      const notes = e.target.value || null
-                      setItems(prev => prev.map(x => x.id === row.id ? { ...x, notes } : x))
-                      updateTemplateExercise(row.id, { notes })
-                    }}
-                  />
-
-                  <button
-                    onClick={() => {
-                      const max = row.target_reps_max == null ? row.target_reps + 2 : null
-                      setItems(prev => prev.map(x => x.id === row.id ? { ...x, target_reps_max: max } : x))
-                      updateTemplateExercise(row.id, { target_reps_max: max })
-                    }}
-                    className="mt-2 text-[11px] font-semibold text-ink-500 underline"
-                  >
-                    {row.target_reps_max == null ? 'Make it a range' : 'Use a fixed target'}
-                  </button>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </section>
 
-        {err && <p className="text-sm text-rose-400">{err}</p>}
+        <section>
+          <h2 className="section mb-2">Details</h2>
+          <div className="card p-4 space-y-4">
+            <div>
+              <label className="label" htmlFor="workout-name">Name</label>
+              <input id="workout-name" className="field" value={template.name} onChange={e => patch({ name: e.target.value })} />
+            </div>
+            <div>
+              <label className="label" htmlFor="workout-desc">Description (optional)</label>
+              <input id="workout-desc" className="field" value={template.description ?? ''} placeholder="What this session is for"
+                onChange={e => patch({ description: e.target.value || null })} />
+            </div>
+            {!isWarmup && hasWarmup && (
+              <Toggle checked={template.include_warmup} onChange={v => patch({ include_warmup: v })}
+                label="Start with the shared warm up" hint="Adds this program's warm up to every session" />
+            )}
+          </div>
+        </section>
 
-        <button onClick={destroy} className="btn-danger w-full py-3 text-sm">Delete this workout</button>
+        {err && <p className="text-sm text-bad">{err}</p>}
+        <div>
+          <button onClick={destroy} className="btn-danger w-full h-12 text-sm">Delete this workout</button>
+          <p className="mt-2 text-[13px] text-muted text-center">Sessions you've already logged from it are kept.</p>
+        </div>
       </Page>
 
-      <ExercisePicker
-        open={pickerOpen}
-        onClose={() => setPickerOpen(false)}
-        onPick={addExercise}
-        excludeIds={items.map(i => i.exercise_id)}
-      />
-    </>
+      <ExercisePicker open={pickerOpen} onClose={() => setPickerOpen(false)} onPick={addExercise}
+        excludeIds={items.map(i => i.exercise_id)} />
+    </div>
   )
 }

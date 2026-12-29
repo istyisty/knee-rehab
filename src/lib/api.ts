@@ -488,6 +488,41 @@ export async function getExerciseHistory(exerciseId: string): Promise<ExerciseHi
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date))
 }
 
+export interface ExerciseTrend {
+  exerciseId: string
+  name: string
+  /** heaviest completed set per day, oldest first */
+  points: { date: string; weight: number }[]
+}
+
+/** Every exercise ever logged with a weight, most recently trained first. */
+export async function getExerciseTrends(): Promise<ExerciseTrend[]> {
+  const { data, error } = await supabase
+    .from('session_exercises')
+    .select('exercise_id, name, session_sets(weight, completed), workout_sessions!inner(scheduled_date, status)')
+    .eq('loadable', true)
+    .eq('workout_sessions.status', 'completed')
+    .limit(1000)
+  if (error) return []
+
+  const map = new Map<string, { name: string; days: Map<string, number> }>()
+  for (const row of data as any[]) {
+    if (!row.exercise_id) continue
+    const weights = (row.session_sets ?? []).filter((s: any) => s.completed && s.weight != null).map((s: any) => Number(s.weight))
+    if (weights.length === 0) continue
+    const entry = map.get(row.exercise_id) ?? { name: row.name, days: new Map() }
+    const date = row.workout_sessions.scheduled_date
+    entry.days.set(date, Math.max(entry.days.get(date) ?? 0, ...weights))
+    map.set(row.exercise_id, entry)
+  }
+  return [...map.entries()]
+    .map(([exerciseId, v]) => ({
+      exerciseId, name: v.name,
+      points: [...v.days.entries()].map(([date, weight]) => ({ date, weight })).sort((a, b) => a.date.localeCompare(b.date)),
+    }))
+    .sort((a, b) => b.points[b.points.length - 1].date.localeCompare(a.points[a.points.length - 1].date) || a.name.localeCompare(b.name))
+}
+
 export interface SymmetryPoint {
   date: string
   /** operated side as a percentage of the other side, by volume */

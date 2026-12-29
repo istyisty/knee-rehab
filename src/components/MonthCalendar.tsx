@@ -1,5 +1,7 @@
 import { useMemo } from 'react'
 import { toISO, todayISO } from '../lib/format'
+import { DayPlate } from './DayPlate'
+import { Icon } from './Icon'
 import type { Run, WorkoutSession } from '../lib/types'
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
@@ -39,19 +41,11 @@ export function buildMonth(year: number, month: number, sessions: WorkoutSession
   return days
 }
 
-function dotFor(s: WorkoutSession): string {
-  if (s.status === 'completed') return 'bg-mint-500'
-  if (s.status === 'in_progress') return 'bg-amber-400'
-  if (s.status === 'skipped') return 'bg-rose-500/60'
-  return 'bg-ink-600'          // planned
-}
-
-export function MonthCalendar({ year, month, sessions, runs, selected, onSelect, onPrev, onNext, onToday }: {
+export function MonthCalendar({ year, month, sessions, runs, onSelect, onPrev, onNext, onToday }: {
   year: number
   month: number
   sessions: WorkoutSession[]
   runs: Run[]
-  selected: string | null
   onSelect: (iso: string) => void
   onPrev: () => void
   onNext: () => void
@@ -62,95 +56,42 @@ export function MonthCalendar({ year, month, sessions, runs, selected, onSelect,
   const label = new Date(year, month, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
   const showingCurrent = new Date().getFullYear() === year && new Date().getMonth() === month
 
-  const monthDays = days.filter(d => d.inMonth)
-  const doneCount = monthDays.filter(d => d.sessions.some(s => s.status === 'completed')).length
-  const runCount = monthDays.reduce((t, d) => t + d.runs.length, 0)
-
   return (
-    <div className="card p-3">
-      <div className="flex items-center gap-2 px-1 pb-2">
-        <button onClick={onPrev} aria-label="Previous month"
-          className="h-11 w-11 shrink-0 grid place-items-center rounded-xl bg-ink-850 border border-ink-700 text-slate-300 active:scale-95">
-          <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
-        </button>
-        <div className="flex-1 text-center min-w-0">
-          <p className="font-bold truncate">{label}</p>
-          <p className="text-[11px] text-ink-500">
-            {doneCount} session{doneCount === 1 ? '' : 's'}
-            {runCount > 0 && ` · ${runCount} run${runCount === 1 ? '' : 's'}`}
-          </p>
-        </div>
-        <button onClick={onNext} aria-label="Next month"
-          className="h-11 w-11 shrink-0 grid place-items-center rounded-xl bg-ink-850 border border-ink-700 text-slate-300 active:scale-95">
-          <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5l7 7-7 7" /></svg>
-        </button>
+    <div className="card p-3 pb-4">
+      <div className="flex items-center">
+        <button onClick={onPrev} aria-label="Previous month" className="icon-btn"><Icon name="back" className="h-5 w-5" /></button>
+        <h2 className="flex-1 text-center section">{label}</h2>
+        <button onClick={onNext} aria-label="Next month" className="icon-btn"><Icon name="next" className="h-5 w-5" /></button>
       </div>
 
-      <div className="grid grid-cols-7 gap-1 px-1 pb-1">
+      <div className="grid grid-cols-7">
         {WEEKDAYS.map((d, i) => (
-          <div key={i} className="text-center text-[10px] font-bold uppercase text-ink-600 py-1">{d}</div>
+          <div key={i} className="text-center text-[13px] font-semibold text-muted py-1.5">{d}</div>
         ))}
-      </div>
-
-      <div className="grid grid-cols-7 gap-1">
         {days.map(day => {
-          const isToday = day.iso === today
-          const isSelected = day.iso === selected
           const has = day.sessions.length > 0 || day.runs.length > 0
           return (
-            <button
-              key={day.iso}
-              onClick={() => onSelect(day.iso)}
-              disabled={!day.inMonth && !has}
-              aria-label={day.iso}
-              className={`aspect-square rounded-xl flex flex-col items-center justify-center gap-1 border transition active:scale-95 ${
-                isSelected
-                  ? 'bg-mint-500/15 border-mint-500/50'
-                  : isToday
-                    ? 'bg-ink-850 border-ink-600'
-                    : has && day.inMonth
-                      ? 'bg-ink-850/60 border-ink-800'
-                      : 'border-transparent'
-              } ${day.inMonth ? '' : 'opacity-25'}`}
-            >
-              <span className={`text-xs font-bold tabular-nums leading-none ${
-                isToday ? 'text-mint-400' : day.inMonth ? 'text-slate-300' : 'text-ink-600'
-              }`}>
-                {Number(day.iso.slice(8, 10))}
-              </span>
-              <span className="flex items-center gap-0.5 h-1.5">
-                {day.sessions.slice(0, 3).map(s => (
-                  <span key={s.id} className={`h-1.5 w-1.5 rounded-full ${dotFor(s)}`} />
-                ))}
-                {day.runs.length > 0 && (
-                  <span className="h-1.5 w-1.5 rounded-full border border-[#fc7c42]" />
-                )}
-              </span>
+            <button key={day.iso} onClick={() => onSelect(day.iso)} disabled={!day.inMonth && !has} aria-label={day.iso}
+              className="flex flex-col items-center gap-0.5 pt-1 active:scale-95 transition">
+              <DayPlate day={day} size={38} label={String(Number(day.iso.slice(8, 10)))} muted={!day.inMonth} />
+              <span className={`h-1.5 w-1.5 rounded-full ${day.iso === today ? 'bg-ink' : ''}`} />
             </button>
           )
         })}
       </div>
 
-      <div className="flex items-center justify-between gap-2 mt-3 px-1">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-ink-500">
-          <Legend className="bg-mint-500" label="Done" />
-          <Legend className="bg-ink-600" label="Planned" />
-          <Legend className="bg-rose-500/60" label="Skipped" />
-          <Legend className="border border-[#fc7c42]" label="Run" />
-        </div>
-        {!showingCurrent && (
-          <button onClick={onToday} className="btn-ghost px-3 h-9 text-[11px] shrink-0">Today</button>
-        )}
+      <div className="flex items-center justify-between gap-2 mt-2 px-2 min-h-[32px] text-[13px] text-muted">
+        <span className="flex items-center gap-4">
+          <Key className="bg-muted">Done</Key>
+          <Key className="border-2 border-muted">Planned</Key>
+          <Key className="border-2 border-dashed border-faint">Missed</Key>
+        </span>
+        {!showingCurrent && <button onClick={onToday} className="btn-ghost px-3 h-9 text-[13px]">Today</button>}
       </div>
     </div>
   )
 }
 
-function Legend({ className, label }: { className: string; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1">
-      <span className={`h-1.5 w-1.5 rounded-full ${className}`} />
-      {label}
-    </span>
-  )
+function Key({ className, children }: { className: string; children: string }) {
+  return <span className="inline-flex items-center gap-1.5"><span className={`h-3 w-3 rounded-full ${className}`} />{children}</span>
 }

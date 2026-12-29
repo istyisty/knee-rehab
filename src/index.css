@@ -1,28 +1,94 @@
+@import '@fontsource-variable/archivo/wdth.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-:root { color-scheme: dark; }
+/* ---------- Tokens ---------- */
+
+:root {
+  color-scheme: light;
+  --ground: 236 238 241;
+  --surface: 255 255 255;
+  --raised: 243 245 247;
+  --lift: 255 255 255;
+  --line: 214 219 225;
+  --ink: 20 23 28;
+  --muted: 84 92 104;
+  --faint: 146 154 165;
+
+  --good: 11 107 63;   --good-tint: 221 243 231;
+  --warn: 122 86 0;    --warn-tint: 253 241 204;
+  --bad: 180 35 38;    --bad-tint: 252 228 227;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --ground: 17 19 23;
+  --surface: 27 30 36;
+  --raised: 39 43 51;
+  --lift: 78 86 99;
+  --line: 54 60 70;
+  --ink: 244 246 248;
+  --muted: 167 175 186;
+  --faint: 108 117 129;
+
+  --good: 98 217 158;  --good-tint: 20 52 38;
+  --warn: 248 208 87;  --warn-tint: 58 47 16;
+  --bad: 255 139 135;  --bad-tint: 66 27 28;
+}
+
+/* ---------- Plates ----------
+   Each workout has a colour, the way a bumper plate does, and keeps it
+   everywhere: the week, the calendar, its own screen, its charts.
+   fill / text on the fill / text on a card / soft background */
+
+.plate-blue    { --plate: 31 95 224;   --on-plate: 255 255 255; --plate-ink: 26 79 190;   --plate-tint: 226 235 253; }
+.plate-yellow  { --plate: 238 178 16;  --on-plate: 28 21 0;     --plate-ink: 118 83 0;    --plate-tint: 253 241 204; }
+.plate-green   { --plate: 12 122 72;   --on-plate: 255 255 255; --plate-ink: 11 107 63;   --plate-tint: 221 243 231; }
+.plate-violet  { --plate: 126 64 224;  --on-plate: 255 255 255; --plate-ink: 102 47 194;  --plate-tint: 239 231 253; }
+.plate-teal    { --plate: 25 169 190;  --on-plate: 0 22 27;     --plate-ink: 5 100 114;   --plate-tint: 215 242 246; }
+.plate-magenta { --plate: 168 24 95;   --on-plate: 255 255 255; --plate-ink: 150 20 84;   --plate-tint: 251 226 238; }
+.plate-run     { --plate: 240 105 28;  --on-plate: 30 11 0;     --plate-ink: 166 58 4;    --plate-tint: 254 232 219; }
+.plate-steel   { --plate: 88 97 109;   --on-plate: 255 255 255; --plate-ink: 72 80 91;    --plate-tint: 228 232 236; }
+
+.dark .plate-blue    { --plate: 48 109 234; --plate-ink: 147 183 255; --plate-tint: 28 43 76; }
+.dark .plate-yellow  { --plate-ink: 248 208 87;  --plate-tint: 58 47 16; }
+.dark .plate-green   { --plate-ink: 98 217 158;  --plate-tint: 20 52 38; }
+.dark .plate-violet  { --plate-ink: 196 168 255; --plate-tint: 48 37 82; }
+.dark .plate-teal    { --plate-ink: 98 209 220;  --plate-tint: 18 53 58; }
+.dark .plate-magenta { --plate: 186 36 110; --plate-ink: 255 152 203; --plate-tint: 70 32 52; }
+.dark .plate-run     { --plate-ink: 255 158 122; --plate-tint: 70 34 19; }
+.dark .plate-steel   { --plate-ink: 183 191 202; --plate-tint: 45 50 58; }
+
+/* A yellow ring on white all but disappears, so outlines use a deeper cut of it. */
+[class*='plate-'] { --ring: var(--plate); }
+:root:not(.dark) .plate-yellow { --ring: 196 142 0; }
+
+/* ---------- Base ---------- */
 
 html, body, #root { height: 100%; }
 
 body {
   margin: 0;
-  background: #0a0c0f;
-  color: #e8ecf1;
+  background: rgb(var(--ground));
+  color: rgb(var(--ink));
+  font-family: 'Archivo Variable', ui-sans-serif, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
 }
 
+:focus-visible { outline: 2px solid rgb(var(--ink)); outline-offset: 2px; }
+
 /* iOS safe areas */
-.pb-safe { padding-bottom: calc(env(safe-area-inset-bottom, 0px)); }
+.pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.pt-safe { padding-top: env(safe-area-inset-top, 0px); }
 
 /* Netlify parks a badge in the bottom-right corner on netlify.app domains.
    Give the docked bars enough bottom clearance that it never sits on top of a
    tab or a button — the strip below just reads as part of the bar. */
 .pb-dock { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 2.25rem); }
-.pt-safe { padding-top: calc(env(safe-area-inset-top, 0px)); }
 
 input, select, textarea, button { font: inherit; }
 /* Stop iOS zooming on focus */
@@ -33,21 +99,45 @@ input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin
 input[type=number] { -moz-appearance: textfield; }
 
 @layer components {
-  .card { @apply bg-ink-900 border border-ink-800 rounded-2xl; }
-  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition active:scale-[.97] select-none; }
-  .btn-primary { @apply btn bg-mint-500 text-ink-950 hover:bg-mint-400 disabled:opacity-40 disabled:active:scale-100; }
-  .btn-ghost { @apply btn bg-ink-850 text-slate-200 border border-ink-700 hover:bg-ink-800; }
-  .btn-danger { @apply btn bg-rose-500/15 text-rose-400 border border-rose-500/30; }
-  .field { @apply w-full bg-ink-850 border border-ink-700 rounded-xl px-3 py-2.5 text-slate-100 placeholder:text-ink-500 focus:outline-none focus:ring-2 focus:ring-mint-500/50 focus:border-mint-500/50; }
-  .label { @apply block text-xs font-semibold uppercase tracking-wide text-ink-500 mb-1.5; }
-  .chip { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold; }
+  .card { @apply bg-surface rounded-card; }
+
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-2xl font-bold transition active:scale-[.98] select-none disabled:opacity-40 disabled:active:scale-100; }
+  .btn-primary { @apply btn bg-ink text-ground; }
+  .btn-plate { @apply btn bg-plate text-on-plate; }
+  .btn-ghost { @apply btn bg-raised text-ink; }
+  .btn-danger { @apply btn bg-bad-tint text-bad; }
+  .icon-btn { @apply h-11 w-11 shrink-0 grid place-items-center rounded-full text-ink active:scale-95 transition; }
+
+  .field { @apply w-full bg-raised border border-transparent rounded-xl px-3.5 py-3 text-ink placeholder:text-muted focus:outline-none focus:border-ink; }
+  .card .field { @apply bg-raised; }
+  .label { @apply block text-[13px] font-semibold text-muted mb-1.5; }
+  .chip { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold; }
+
+  /* Wide, heavy lettering, as cast into a plate. */
+  .display { font-stretch: 116%; font-weight: 800; letter-spacing: -.015em; line-height: 1.05; }
+  .num { font-variant-numeric: tabular-nums; font-stretch: 100%; }
+  .section { @apply text-lg font-extrabold; font-stretch: 108%; letter-spacing: -.01em; }
 }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-@keyframes pop { 0% { transform: scale(.9); opacity: 0 } 100% { transform: scale(1); opacity: 1 } }
-.animate-pop { animation: pop .18s ease-out }
-
-@keyframes slideup { from { transform: translateY(12px); opacity: 0 } to { transform: translateY(0); opacity: 1 } }
+@keyframes slideup { from { transform: translateY(16px); opacity: 0 } to { transform: translateY(0); opacity: 1 } }
 .animate-slideup { animation: slideup .22s cubic-bezier(.2,.8,.3,1) }
+
+/* A plate sliding onto the bar when a workout is done. */
+@keyframes load { from { transform: translateX(-10px) scale(.7); opacity: 0 } to { transform: none; opacity: 1 } }
+.animate-load { animation: load .35s cubic-bezier(.2,.9,.3,1.2) backwards }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+/* The physio report always prints black on white. */
+@media print {
+  :root, :root.dark {
+    color-scheme: light;
+    --ground: 255 255 255; --surface: 255 255 255; --raised: 255 255 255; --line: 200 200 200;
+    --ink: 0 0 0; --muted: 70 70 70; --faint: 120 120 120;
+  }
+}

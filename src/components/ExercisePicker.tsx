@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Sheet } from './ui'
+import { Choice, Sheet, Toggle } from './ui'
 import { Stepper } from './Stepper'
 import { createExercise, getExercises } from '../lib/api'
 import type { Block, Exercise, Unit } from '../lib/types'
@@ -86,27 +86,27 @@ export function ExercisePicker({ open, onClose, onPick, excludeIds = [] }: {
         </div>
 
         {grouped.length === 0 ? (
-          <p className="text-sm text-ink-500 text-center py-6">
+          <p className="text-sm text-muted text-center py-6">
             Nothing matches. Try fewer filters, or add it yourself below.
           </p>
         ) : grouped.map(({ block, items }) => (
           <section key={block}>
-            <h3 className="label">{BLOCK_LABEL[block]}</h3>
-            <div className="space-y-1.5">
+            <h3 className="section mb-1">{BLOCK_LABEL[block]}</h3>
+            <div className="divide-y divide-line">
               {items.map(e => (
                 <button
                   key={e.id}
                   onClick={() => setChosen(e)}
-                  className="w-full text-left rounded-xl bg-ink-850 border border-ink-700 px-3 py-2.5 active:scale-[.99] transition"
+                  className="w-full text-left py-3 active:opacity-60 transition"
                 >
                   <div className="flex items-baseline justify-between gap-3">
-                    <span className="font-semibold text-sm truncate">{e.name}</span>
-                    <span className="text-[10px] text-ink-600 shrink-0 uppercase tracking-wide">{e.equipment}</span>
+                    <span className="font-bold truncate">{e.name}</span>
+                    <span className="text-[13px] text-muted shrink-0 capitalize">{e.equipment}</span>
                   </div>
-                  <p className="text-[11px] text-ink-500 mt-0.5">
+                  <p className="text-[13px] text-muted mt-0.5 first-letter:uppercase">
                     {e.muscle_group}
-                    {e.unilateral && ' · per side'}
-                    {!e.loadable && ' · bodyweight'}
+                    {e.unilateral && ' · each side'}
+                    {!e.loadable && e.equipment !== 'bodyweight' && ' · no weight'}
                     {e.unit !== 'reps' && ` · ${UNIT_LABEL[e.unit]}`}
                   </p>
                 </button>
@@ -115,7 +115,7 @@ export function ExercisePicker({ open, onClose, onPick, excludeIds = [] }: {
           </section>
         ))}
 
-        <button onClick={() => setCreating(true)} className="btn-ghost w-full py-3 text-sm">
+        <button onClick={() => setCreating(true)} className="btn-ghost w-full h-12 text-sm">
           + Add an exercise that isn't listed
         </button>
       </div>
@@ -128,14 +128,14 @@ function FilterRow({ label, options, value, onChange }: {
 }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="label mb-0 w-14 shrink-0">{label}</span>
-      <div className="flex gap-1.5 overflow-x-auto no-scrollbar flex-1 py-0.5">
+      <span className="text-[13px] font-semibold text-muted w-14 shrink-0">{label}</span>
+      <div className="flex gap-1.5 overflow-x-auto no-scrollbar flex-1 -mr-5 pr-5">
         {options.map(o => (
           <button
             key={o}
             onClick={() => onChange(value === o ? null : o)}
-            className={`shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-semibold border capitalize transition ${
-              value === o ? 'bg-mint-500 text-ink-950 border-mint-500' : 'bg-ink-850 border-ink-700 text-ink-500'
+            className={`shrink-0 rounded-full px-3.5 h-10 text-[13px] font-bold capitalize transition ${
+              value === o ? 'bg-ink text-ground' : 'bg-raised text-ink'
             }`}
           >{o}</button>
         ))}
@@ -155,12 +155,12 @@ function TargetSheet({ exercise, onBack, onConfirm }: {
   const [repsMax, setRepsMax] = useState<number | null>(null)
   const [ranged, setRanged] = useState(false)
   const step = exercise.unit === 'metres' ? 100 : 1
-  const unit = `${UNIT_LABEL[exercise.unit]}${exercise.unilateral ? ' / side' : ''}`
+  const unit = `${UNIT_LABEL[exercise.unit]}${exercise.unilateral ? ' each side' : ''}`
 
   return (
     <Sheet open onClose={onBack} title={exercise.name}>
       <div className="space-y-5">
-        {exercise.cue && <p className="text-sm text-ink-500 leading-relaxed">{exercise.cue}</p>}
+        {exercise.cue && <p className="text-sm text-muted leading-relaxed">{exercise.cue}</p>}
 
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -188,7 +188,7 @@ function TargetSheet({ exercise, onBack, onConfirm }: {
         />
 
         <div className="flex gap-2">
-          <button onClick={onBack} className="btn-ghost px-4 py-3">Back</button>
+          <button onClick={onBack} className="btn-ghost px-4 h-12">Back</button>
           <button
             onClick={() => onConfirm(sets ?? 3, reps ?? 10, ranged ? repsMax : null)}
             className="btn-primary flex-1 py-3"
@@ -238,12 +238,9 @@ function NewExerciseSheet({ onBack, onCreated }: {
 
         <div>
           <span className="label">Part of the workout</span>
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5">
             {BLOCKS.map(b => (
-              <button key={b} onClick={() => setBlock(b)}
-                className={`rounded-lg h-11 text-[11px] font-semibold border transition ${
-                  block === b ? 'bg-mint-500 text-ink-950 border-mint-500' : 'bg-ink-850 border-ink-700 text-ink-500'
-                }`}>{BLOCK_LABEL[b]}</button>
+              <Choice key={b} on={block === b} onClick={() => setBlock(b)}>{BLOCK_LABEL[b]}</Choice>
             ))}
           </div>
         </div>
@@ -252,10 +249,7 @@ function NewExerciseSheet({ onBack, onCreated }: {
           <span className="label">Measured in</span>
           <div className="grid grid-cols-3 gap-1.5">
             {UNITS.map(u => (
-              <button key={u} onClick={() => setUnit(u)}
-                className={`rounded-lg h-11 text-xs font-semibold border capitalize transition ${
-                  unit === u ? 'bg-mint-500 text-ink-950 border-mint-500' : 'bg-ink-850 border-ink-700 text-ink-500'
-                }`}>{UNIT_LABEL[u]}</button>
+              <Choice key={u} on={unit === u} onClick={() => setUnit(u)} className="capitalize">{UNIT_LABEL[u]}</Choice>
             ))}
           </div>
         </div>
@@ -283,38 +277,19 @@ function NewExerciseSheet({ onBack, onCreated }: {
         </div>
 
         <div>
-          <span className="label">Cue <span className="normal-case font-normal text-ink-600">(optional)</span></span>
+          <span className="label">Cue (optional)</span>
           <input className="field" value={cue} onChange={e => setCue(e.target.value)} placeholder="What to remember mid-set" />
         </div>
 
-        {err && <p className="text-sm text-rose-400">{err}</p>}
+        {err && <p className="text-sm text-bad">{err}</p>}
 
         <div className="flex gap-2">
-          <button onClick={onBack} className="btn-ghost px-4 py-3">Back</button>
-          <button onClick={save} disabled={busy} className="btn-primary flex-1 py-3">
+          <button onClick={onBack} className="btn-ghost px-4 h-12">Back</button>
+          <button onClick={save} disabled={busy} className="btn-primary flex-1 h-12">
             {busy ? 'Saving…' : 'Create exercise'}
           </button>
         </div>
       </div>
     </Sheet>
-  )
-}
-
-export function Toggle({ checked, onChange, label, hint }: {
-  checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string
-}) {
-  return (
-    <button
-      onClick={() => onChange(!checked)}
-      className="w-full flex items-center gap-3 rounded-xl bg-ink-850 border border-ink-700 px-3 py-3 text-left active:scale-[.99] transition"
-    >
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold">{label}</span>
-        {hint && <span className="block text-[11px] text-ink-500">{hint}</span>}
-      </span>
-      <span className={`w-11 h-6 rounded-full shrink-0 transition relative ${checked ? 'bg-mint-500' : 'bg-ink-700'}`}>
-        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${checked ? 'left-[22px]' : 'left-0.5'}`} />
-      </span>
-    </button>
   )
 }

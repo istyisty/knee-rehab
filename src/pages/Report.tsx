@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Spinner } from '../components/ui'
+import { SegmentedControl, Spinner } from '../components/ui'
+import { Icon } from '../components/Icon'
 import {
   getExercises, getPrograms, getRuns, getSessions, getSettings, getSymmetryHistory,
   type SymmetryPoint,
@@ -79,33 +80,26 @@ export default function Report() {
   if (loading) return <div className="min-h-screen"><Spinner label="Building your summary" /></div>
 
   return (
-    <div className="min-h-screen bg-ink-950 print:bg-white print:text-black">
+    <div className="min-h-screen bg-ground">
       {/* Controls — hidden when printed */}
-      <div className="print:hidden sticky top-0 z-30 bg-ink-950/90 backdrop-blur-xl border-b border-ink-800 pt-safe">
-        <div className="mx-auto max-w-md px-4 h-16 flex items-center gap-3">
-          <button onClick={() => nav(-1)} aria-label="Back"
-            className="h-11 w-11 -ml-1 shrink-0 grid place-items-center rounded-full bg-ink-850 border border-ink-700 text-slate-300">
-            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
-          </button>
-          <h1 className="font-extrabold text-xl flex-1">{rehab ? 'Physio summary' : 'Training summary'}</h1>
-          <button onClick={() => window.print()} className="btn-primary px-4 h-11 text-sm">Save PDF</button>
+      <div className="print:hidden sticky top-0 z-30 bg-ground pt-safe">
+        <div className="mx-auto max-w-md pl-1.5 pr-4 h-16 flex items-center gap-2">
+          <button onClick={() => nav(-1)} aria-label="Back" className="icon-btn"><Icon name="back" /></button>
+          <h1 className="display text-xl flex-1">{rehab ? 'Physio summary' : 'Training summary'}</h1>
+          <button onClick={() => window.print()} className="btn-primary px-5 h-11 text-sm">Save PDF</button>
         </div>
-        <div className="mx-auto max-w-md px-4 pb-3 flex gap-1.5">
-          {[4, 6, 12, 26].map(w => (
-            <button key={w} onClick={() => setWeeks(w)}
-              className={`flex-1 rounded-lg h-11 text-xs font-semibold border transition ${
-                weeks === w ? 'bg-mint-500 text-ink-950 border-mint-500' : 'bg-ink-850 border-ink-700 text-ink-500'
-              }`}>{w} wks</button>
-          ))}
+        <div className="mx-auto max-w-md px-4 pb-3">
+          <SegmentedControl label="Period" value={String(weeks)} onChange={w => setWeeks(Number(w))}
+            options={[4, 6, 12, 26].map(w => ({ value: String(w), label: `${w} wks` }))} />
         </div>
       </div>
 
       <div className="mx-auto max-w-md px-4 py-6 space-y-6 print:max-w-none print:px-0">
         <header>
-          <h2 className="text-2xl font-extrabold print:text-black">
+          <h2 className="text-2xl display">
             {rehab ? 'Knee rehab summary' : 'Training summary'}
           </h2>
-          <p className="text-sm text-ink-500 print:text-gray-600 mt-1">
+          <p className="text-sm text-muted mt-1">
             {longDate(from)} to {longDate(toISO(new Date()))}
             {settings?.operated_side && ` · ${settings.operated_side} knee`}
             {settings?.surgery_date && ` · surgery ${longDate(settings.surgery_date)}`}
@@ -130,7 +124,7 @@ export default function Report() {
               <Row label="Second half average" value={painLate == null ? '–' : `${painLate.toFixed(1)}/10`} />
               <Row label="Highest" value={`${Math.max(...painValues.map(p => p.v))}/10`} />
               {painEarly != null && painLate != null && (
-                <p className="text-xs text-ink-500 print:text-gray-600 mt-2 leading-relaxed">
+                <p className="text-xs text-muted mt-2 leading-relaxed">
                   {painLate < painEarly
                     ? `Reported pain is lower in the second half of this period (${painEarly.toFixed(1)} → ${painLate.toFixed(1)}).`
                     : painLate > painEarly
@@ -158,7 +152,7 @@ export default function Report() {
                   value={latestSymmetry ? `${latestSymmetry.pct}% (${longDate(latestSymmetry.date)})` : '–'} />
                 <Row label="At the start of this period"
                   value={firstSymmetry ? `${firstSymmetry.pct}%` : '–'} />
-                <p className="text-xs text-ink-500 print:text-gray-600 mt-2 leading-relaxed">
+                <p className="text-xs text-muted mt-2 leading-relaxed">
                   Operated ({settings.operated_side}) leg work as a percentage of the other leg,
                   summed across all single-leg exercises. 100% is parity.
                 </p>
@@ -172,8 +166,8 @@ export default function Report() {
             <div className="space-y-2">
               {loads.map(l => (
                 <div key={l.name} className="flex items-baseline justify-between gap-3 text-sm">
-                  <span className="text-slate-300 print:text-black truncate">{l.name}</span>
-                  <span className="text-ink-500 print:text-gray-700 tabular-nums shrink-0 text-xs">
+                  <span className="text-ink truncate">{l.name}</span>
+                  <span className="text-muted tabular-nums shrink-0 text-xs">
                     {describeLoad(l)}
                   </span>
                 </div>
@@ -186,10 +180,10 @@ export default function Report() {
           <Block title="Running">
             {periodRuns.slice(0, 10).map(r => (
               <div key={r.id} className="flex items-baseline justify-between gap-3 text-sm py-0.5">
-                <span className="text-slate-300 print:text-black truncate">
+                <span className="text-ink truncate">
                   {longDate(r.date)}
                 </span>
-                <span className="text-ink-500 print:text-gray-700 tabular-nums shrink-0 text-xs">
+                <span className="text-muted tabular-nums shrink-0 text-xs">
                   {fmtDistance(r.distance_m)} · {fmtDuration(r.moving_time_s)}
                   {r.knee_pain != null && ` · knee ${r.knee_pain}/10`}
                 </span>
@@ -203,17 +197,17 @@ export default function Report() {
             <div className="space-y-3">
               {notes.map(s => (
                 <div key={s.id}>
-                  <p className="text-xs font-semibold text-slate-400 print:text-gray-700">
+                  <p className="text-xs font-semibold text-ink">
                     {longDate(s.scheduled_date)} · {s.name}
                   </p>
-                  <p className="text-sm text-slate-300 print:text-black leading-relaxed">{s.notes}</p>
+                  <p className="text-sm text-ink leading-relaxed">{s.notes}</p>
                 </div>
               ))}
             </div>
           </Block>
         )}
 
-        <p className="text-[11px] text-ink-600 print:text-gray-500 text-center pb-8">
+        <p className="text-xs text-muted text-center pb-8">
           Generated from self-reported training data. Not a clinical assessment.
         </p>
       </div>
@@ -226,7 +220,7 @@ export default function Report() {
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="card p-4 print:border print:border-gray-300 print:rounded-none print:break-inside-avoid">
-      <h3 className="font-bold text-sm mb-2.5 print:text-black">{title}</h3>
+      <h3 className="section mb-2.5">{title}</h3>
       {children}
     </section>
   )
@@ -235,13 +229,13 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-1 text-sm">
-      <span className="text-ink-500 print:text-gray-700">{label}</span>
-      <span className="font-semibold tabular-nums print:text-black">{value}</span>
+      <span className="text-muted">{label}</span>
+      <span className="font-semibold tabular-nums">{value}</span>
     </div>
   )
 }
 
-const Empty = () => <p className="text-sm text-ink-600 print:text-gray-500">Nothing recorded in this period.</p>
+const Empty = () => <p className="text-sm text-muted">Nothing recorded in this period.</p>
 
 function fmtAvg(xs: number[], suffix: string): string {
   if (!xs.length) return '–'

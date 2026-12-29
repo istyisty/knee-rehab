@@ -14,10 +14,10 @@ export function SyncPill() {
   const map = {
     pending: {
       text: pending > 1 ? `Not saved · ${pending} queued` : 'Not saved',
-      tone: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+      tone: 'bg-warn-tint text-warn',
     },
-    offline: { text: pending ? `Offline · ${pending} queued` : 'Offline', tone: 'bg-amber-500/15 text-amber-400 border-amber-500/30' },
-    error: { text: 'Save failed', tone: 'bg-rose-500/15 text-rose-400 border-rose-500/30' },
+    offline: { text: pending ? `Offline · ${pending} queued` : 'Offline', tone: 'bg-warn-tint text-warn' },
+    error: { text: 'Save failed', tone: 'bg-bad-tint text-bad' },
     synced: { text: '', tone: '' },
   }[state]
 
@@ -25,9 +25,9 @@ export function SyncPill() {
     <button
       onClick={() => void drain()}
       title={lastError ?? undefined}
-      className={`chip border ${map.tone} shrink-0`}
+      className={`chip ${map.tone} shrink-0`}
     >
-      <span className={`h-1.5 w-1.5 rounded-full ${state === 'error' ? 'bg-rose-400' : 'bg-amber-400'}`} />
+      <span className={`h-1.5 w-1.5 rounded-full ${state === 'error' ? 'bg-bad' : 'bg-warn'}`} />
       {map.text}
     </button>
   )

@@ -18,7 +18,7 @@ const B = 'http://localhost:4173'
 
 await page.goto(`${B}/`, { waitUntil: 'networkidle' })
 await page.waitForTimeout(700)
-await page.getByRole('button', { name: /Plan workout/ }).first().click()
+await page.getByRole('button', { name: 'Start a workout or log a run' }).click()
 await page.waitForTimeout(600)
 await page.screenshot({ path: 'qa/shots/v4-plan-sheet.png' })
 
@@ -28,7 +28,7 @@ console.log('strength days still offered:', sheet.includes('Strength A') && shee
 console.log('flagged as standalone:', await page.getByText('On its own').count() > 0)
 
 // Plan the shared block alone — it must not pull itself in twice.
-const sheetRoot = () => page.locator('div.fixed.inset-0.z-50')
+const sheetRoot = () => page.getByRole('dialog')
 await sheetRoot().getByRole('button', { name: /^Warm Up/ }).click()
 await page.waitForTimeout(300)
 await page.getByRole('button', { name: 'Start now' }).click()
@@ -41,7 +41,7 @@ console.log('shared block alone →', solo.length, 'exercises:', solo.map(e => e
 // A strength day must still carry the block plus its own work, with no plyos.
 await page.goto(`${B}/`, { waitUntil: 'networkidle' })
 await page.waitForTimeout(600)
-await page.getByRole('button', { name: /Plan workout/ }).first().click()
+await page.getByRole('button', { name: 'Start a workout or log a run' }).click()
 await page.waitForTimeout(500)
 await sheetRoot().getByRole('button', { name: /^Strength A - Gym/ }).click()
 await page.waitForTimeout(300)

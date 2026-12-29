@@ -6,8 +6,8 @@ import type { Run } from '../lib/types'
 import { todayISO } from '../lib/format'
 
 /** Manual run entry / editing. Distance in km and time in mm:ss, stored in SI. */
-export function RunSheet({ open, onClose, onSaved, run }: {
-  open: boolean; onClose: () => void; onSaved?: () => void; run?: Run | null
+export function RunSheet({ open, onClose, onSaved, run, date: initialDate }: {
+  open: boolean; onClose: () => void; onSaved?: () => void; run?: Run | null; date?: string
 }) {
   const [date, setDate] = useState(todayISO())
   const [name, setName] = useState('')
@@ -33,11 +33,11 @@ export function RunSheet({ open, onClose, onSaved, run }: {
       setRating(run.rating)
       setNotes(run.notes ?? '')
     } else {
-      setDate(todayISO()); setName(''); setKm(null); setMins(null); setSecs(null)
+      setDate(initialDate ?? todayISO()); setName(''); setKm(null); setMins(null); setSecs(null)
       setPain(null); setRating(null); setNotes('')
     }
     setErr(null)
-  }, [open, run])
+  }, [open, run, initialDate])
 
   const totalSecs = (mins ?? 0) * 60 + (secs ?? 0)
   const pace = km && totalSecs
@@ -75,66 +75,66 @@ export function RunSheet({ open, onClose, onSaved, run }: {
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title={run ? 'Edit run' : 'Log a run'}>
-      <div className="space-y-4">
+    <Sheet open={open} onClose={onClose} title={run ? 'Edit run' : 'Log a run'} className="plate-run"
+      footer={
+        <>
+          {err && <p className="text-sm text-bad mb-2">{err}</p>}
+          <div className="flex gap-2">
+            {run && <button onClick={remove} disabled={busy} className="btn-danger px-5 h-14">Delete</button>}
+            <button onClick={submit} disabled={busy} className="btn-plate flex-1 h-14 text-[17px]">
+              {busy ? 'Saving…' : run ? 'Save changes' : 'Log run'}
+            </button>
+          </div>
+        </>
+      }>
+      <div className="space-y-6">
         {run?.source === 'strava' && (
-          <p className="text-xs text-ink-500 bg-ink-850 border border-ink-700 rounded-xl px-3 py-2">
-            Pulled from Strava. Distance and time will be overwritten on the next sync — knee pain, rating and notes are yours to keep.
+          <p className="text-[13px] text-plate-ink bg-plate-tint rounded-xl px-4 py-3 leading-relaxed">
+            Pulled from Strava. The next sync overwrites distance and time; knee pain, rating and notes stay as you leave them.
           </p>
         )}
 
-        <div>
-          <span className="label">Date</span>
-          <input type="date" className="field" value={date} onChange={e => setDate(e.target.value)} />
-        </div>
-
-        <div>
-          <span className="label">Name <span className="normal-case font-normal text-ink-600">(optional)</span></span>
-          <input className="field" placeholder="Easy loop round the park" value={name} onChange={e => setName(e.target.value)} />
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-3">
           <div>
-            <span className="label">Distance (km)</span>
-            <Stepper value={km} onChange={setKm} step={0.5} placeholder="0" />
+            <span className="label">Distance, km</span>
+            <Stepper large label="Distance in km" value={km} onChange={setKm} step={0.5} placeholder="0" />
           </div>
           <div>
-            <span className="label">Time</span>
-            <div className="grid grid-cols-2 gap-1.5">
-              <Stepper value={mins} onChange={setMins} step={1} suffix="m" placeholder="0" />
-              <Stepper value={secs} onChange={setSecs} step={5} min={0} max={59} suffix="s" placeholder="0" />
+            <div className="flex items-baseline justify-between">
+              <span className="label">Time</span>
+              {pace && <span className="text-sm font-bold text-plate-ink num">{pace}</span>}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Stepper large label="Minutes" value={mins} onChange={setMins} step={1} placeholder="min" />
+              <Stepper large label="Seconds" value={secs} onChange={setSecs} step={5} min={0} max={59} placeholder="sec" />
             </div>
           </div>
         </div>
 
-        {pace && (
-          <p className="text-center text-sm font-semibold text-mint-400 tabular-nums">{pace}</p>
-        )}
-
         <div>
-          <span className="label">Knee pain during / after</span>
-          <Scale10 value={pain} onChange={setPain} />
-          <div className="flex justify-between mt-1 text-[10px] text-ink-600"><span>None</span><span>Worst</span></div>
+          <span className="label">Knee pain, during or after</span>
+          <Scale10 graded value={pain} onChange={setPain} words={['None', 'Worst']} />
         </div>
 
         <div>
-          <span className="label">How did it feel</span>
+          <span className="label">How did it feel?</span>
           <Stars value={rating} onChange={setRating} />
         </div>
 
-        <div>
-          <span className="label">Notes</span>
-          <textarea className="field min-h-[76px]" placeholder="Surface, terrain, anything the physio should know…"
-            value={notes} onChange={e => setNotes(e.target.value)} />
-        </div>
-
-        {err && <p className="text-sm text-rose-400">{err}</p>}
-
-        <div className="flex gap-2">
-          {run && <button onClick={remove} disabled={busy} className="btn-danger px-4 py-3">Delete</button>}
-          <button onClick={submit} disabled={busy} className="btn-primary flex-1 py-3">
-            {busy ? 'Saving…' : run ? 'Save changes' : 'Log run'}
-          </button>
+        <div className="space-y-3">
+          <div>
+            <label className="label" htmlFor="run-date">Date</label>
+            <input id="run-date" type="date" className="field" value={date} onChange={e => setDate(e.target.value)} />
+          </div>
+          <div>
+            <label className="label" htmlFor="run-name">Name (optional)</label>
+            <input id="run-name" className="field" placeholder="Easy loop round the park" value={name} onChange={e => setName(e.target.value)} />
+          </div>
+          <div>
+            <label className="label" htmlFor="run-notes">Notes</label>
+            <textarea id="run-notes" className="field min-h-[88px]" placeholder="Surface, terrain, anything the physio should know"
+              value={notes} onChange={e => setNotes(e.target.value)} />
+          </div>
         </div>
       </div>
     </Sheet>

@@ -119,7 +119,7 @@ export function makeDb() {
 
   const sessionExercises = []
   const sessionSets = []
-  for (const [tplId, sessionId, doneRatio] of [['tpl-a', 's1', 0.45], ['tpl-b', 's3', 1], ['tpl-a', 's4', 1]]) {
+  for (const [tplId, sessionId, doneRatio] of [['tpl-a', 's1', 0.45], ['tpl-b', 's3', 1], ['tpl-b', 's2', 0], ['tpl-a', 's4', 1]]) {
     const rows = templateExercises.filter(t => t.template_id === 'tpl-w' && tplId !== 'tpl-w')
       .concat(templateExercises.filter(t => t.template_id === tplId))
     rows.forEach((row, i) => {
@@ -246,6 +246,9 @@ export function installMock(page, db, log) {
       // Embedded !inner joins drop rows whose parent is filtered out.
       const expanded = result.map(r => embed(table, r, select, db))
         .filter(r => !select.includes('workout_sessions!inner') || r.workout_sessions)
+        // Filters on the joined table (workout_sessions.status=eq.completed) apply too.
+        .filter(r => !r.workout_sessions || matches(r.workout_sessions,
+          params.filter(([k]) => k.startsWith('workout_sessions.')).map(([k, v]) => [k.slice(17), v])))
       return json(expanded)
     }
 
@@ -286,4 +289,27 @@ export function installMock(page, db, log) {
 
     return json([])
   })
+}
+
+/** Ten weeks of plausible training, so trends and the calendar have something to show. */
+export function seedHistory(db) {
+  const day = d => { const x = new Date(); x.setDate(x.getDate() + d); return x }
+  const start = { 'Leg Press': 60, 'Leg Extension - Single Leg': 10, 'Hamstring Curl - Single Leg': 12.5, 'Calf Raise': 20, 'B Stance RDL': 12, 'Bulgarian Split Squat': 8, 'Hip Thrust': 40, 'Step Up': 8 }
+  for (let d = -72; d <= -8; d++) {
+    const wd = day(d).getDay()
+    const tpl = wd === 2 ? 'tpl-a' : wd === 4 ? 'tpl-b' : null
+    const week = Math.floor((d + 72) / 7)
+    if (wd === 0 && week !== 4) db.runs.push({ id: uid('r'), date: iso(d), source: 'strava', strava_activity_id: d, name: 'Sunday run', distance_m: 2800 + week * 480, moving_time_s: 1000 + week * 140, elapsed_time_s: null, elevation_gain_m: 10, average_heartrate: 145, max_heartrate: 165, knee_pain: Math.max(1, 5 - Math.floor(week / 2)), rating: 4, notes: null, created_at: '' })
+    if (!tpl || (week === 5 && wd === 4)) continue
+    const t = db.workout_templates.find(x => x.id === tpl), sid = uid('hist')
+    db.workout_sessions.push({ id: sid, template_id: tpl, program_id: 'prog-rehab', tracks_knee: true, name: t.name, scheduled_date: iso(d), status: 'completed', started_at: null, completed_at: null, rating: 3 + (week % 3), difficulty: 7, knee_pain: Math.max(1, 5 - Math.floor(week / 2)), swelling: 'none', notes: null, created_at: '', updated_at: '' })
+    db.template_exercises.filter(x => x.template_id === tpl).forEach((row, i) => {
+      const e = db.exercises.find(x => x.id === row.exercise_id), se = uid('se')
+      db.session_exercises.push({ id: se, session_id: sid, exercise_id: e.id, name: e.name, block: e.block, unit: e.unit, unilateral: e.unilateral, loadable: e.loadable, target_sets: 4, target_reps: 8, target_reps_max: null, sort_order: i, notes: row.notes })
+      for (let n = 1; n <= 4; n++) for (const side of e.unilateral ? ['left', 'right'] : ['both']) {
+        const base = start[e.name] + Math.floor((week + i) / 2) * 2.5
+        db.session_sets.push({ id: uid('ss'), session_exercise_id: se, set_number: n, side, target_reps: 8, reps: side === 'right' && n === 4 && week < 5 ? 6 : 8, weight: side === 'right' ? Math.max(2.5, base - Math.max(0, 5 - week)) : base, completed: true, completed_at: null, notes: null })
+      }
+    })
+  }
 }

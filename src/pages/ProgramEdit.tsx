@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Header, Page } from '../components/Header'
-import { Spinner } from '../components/ui'
-import { Toggle } from '../components/ExercisePicker'
+import { Sheet, Spinner, Toggle } from '../components/ui'
+import { Icon } from '../components/Icon'
+import { Plate, RUN_PLATE } from '../components/Plate'
+import { WeekPlan } from '../components/WeekPlan'
+import { useLibrary } from '../lib/plates'
 import {
   createProgram, deleteProgram, ensureScheduledSessions, getProgram, getTemplates,
   updateProgram,
 } from '../lib/api'
 import type { Program, WorkoutTemplate } from '../lib/types'
-import { WEEKDAY_LABELS } from '../lib/format'
+import { plural } from '../lib/format'
 
 /** Create or edit a program: what's in it, when it happens, what it tracks. */
 export default function ProgramEdit() {
@@ -22,6 +25,8 @@ export default function ProgramEdit() {
   const [planned, setPlanned] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
+  const [day, setDay] = useState<string | null>(null)
+  const { plateFor } = useLibrary()
 
   const load = useCallback(async () => {
     if (isNew) return
@@ -50,31 +55,23 @@ export default function ProgramEdit() {
   const strength = workouts.filter(w => w.kind === 'strength')
   const warmup = workouts.find(w => w.kind === 'warmup')
 
-  /** Each tap cycles a day through the program's workouts, then Run, then off. */
-  const cycleDay = (day: string) => {
+  /** What happens on a weekday: a workout id, a run, or nothing. */
+  const setDayTo = (weekday: string, what: string | 'run' | null) => {
     if (!program) return
-    const dayNum = Number(day)
     const schedule = { ...(program.schedule ?? {}) }
-    const runDays = [...(program.run_days ?? [])]
-    const order: (string | 'run' | null)[] = [...strength.map(w => w.id), 'run', null]
-    const current = schedule[day] ?? (runDays.includes(dayNum) ? 'run' : null)
-    const next = order[(order.indexOf(current as any) + 1) % order.length]
-
-    delete schedule[day]
-    const runIndex = runDays.indexOf(dayNum)
-    if (runIndex >= 0) runDays.splice(runIndex, 1)
-
-    if (next === 'run') runDays.push(dayNum)
-    else if (next) schedule[day] = next
-
+    delete schedule[weekday]
+    const runDays = (program.run_days ?? []).filter(d => d !== Number(weekday))
+    if (what === 'run') runDays.push(Number(weekday))
+    else if (what) schedule[weekday] = what
     patch({ schedule, run_days: runDays })
+    setDay(null)
   }
 
   const fillDiary = async () => {
     const n = await ensureScheduledSessions()
     setPlanned(n > 0
-      ? `Added ${n} session${n === 1 ? '' : 's'} to the diary.`
-      : 'Already planned for the next fortnight.')
+      ? `Added ${plural(n, 'workout')} to your calendar.`
+      : 'The next two weeks are already planned.')
   }
 
   const destroy = async () => {
@@ -89,19 +86,18 @@ export default function ProgramEdit() {
   if (isNew) {
     return (
       <>
-        <Header title="New program" back={() => nav('/programs')} action={<span className="w-11" />} />
+        <Header title="New program" back={() => nav('/programs')} />
         <Page>
-          <div className="card p-4">
-            <span className="label">What's it called</span>
-            <input className="field" autoFocus value={name} placeholder="Upper / lower split"
+          <div className="card p-5">
+            <label className="label" htmlFor="program-name">What's it called?</label>
+            <input id="program-name" className="field" autoFocus value={name} placeholder="Upper / lower split"
               onChange={e => setName(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && create()} />
-            <p className="mt-3 text-xs text-ink-500 leading-relaxed">
-              A program groups workouts together and can run to a weekly schedule.
-              You'll add the workouts next.
+            <p className="mt-3 text-sm text-muted leading-relaxed">
+              A program groups workouts together and can repeat every week. You'll add the workouts next.
             </p>
           </div>
-          <button onClick={create} disabled={busy || !name.trim()} className="btn-primary w-full py-4">
+          <button onClick={create} disabled={busy || !name.trim()} className="btn-primary w-full h-14 text-[17px]">
             {busy ? 'Creating…' : 'Create program'}
           </button>
         </Page>
@@ -112,119 +108,117 @@ export default function ProgramEdit() {
   if (loading) return <><Header title="Program" back={() => nav('/programs')} /><Spinner /></>
   if (!program) return (
     <><Header title="Program" back={() => nav('/programs')} />
-      <Page><p className="card p-5 text-sm text-rose-400">That program no longer exists.</p></Page>
+      <Page><p className="card p-5 text-bad">That program no longer exists.</p></Page>
     </>
   )
 
+  const dayName = day != null
+    ? new Date(2024, 0, 7 + Number(day)).toLocaleDateString(undefined, { weekday: 'long' }) : ''
+  const dayNow = day == null ? null : (program.schedule ?? {})[day] ?? ((program.run_days ?? []).includes(Number(day)) ? 'run' : null)
+
   return (
     <>
-      <Header
-        title={program.name}
-        subtitle={`${strength.length} workout${strength.length === 1 ? '' : 's'}`}
-        back={() => nav('/programs')}
-        action={<span className="w-11" />}
-      />
+      <Header title={program.name} subtitle={plural(strength.length, 'workout')} back={() => nav('/programs')} />
       <Page>
-        <section className="card p-4 space-y-4">
-          <div>
-            <span className="label">Name</span>
-            <input className="field" value={program.name} onChange={e => patch({ name: e.target.value })} />
+        <section>
+          <h2 className="section mb-2">Every week</h2>
+          <div className="card p-4">
+            {strength.length === 0 ? (
+              <p className="text-sm text-muted">Add a workout first, then choose which days it falls on.</p>
+            ) : (
+              <>
+                <WeekPlan program={program} workouts={strength} onDay={setDay} />
+                <p className="mt-3 text-[13px] text-muted leading-relaxed">
+                  Tap a day to change it. Workouts go on your calendar two weeks ahead.
+                </p>
+                <button onClick={fillDiary} className="btn-ghost w-full h-12 mt-3 text-sm">Add the next two weeks now</button>
+                {planned && <p className="mt-2.5 text-sm font-semibold text-good" role="status">{planned}</p>}
+              </>
+            )}
           </div>
-          <div>
-            <span className="label">Description <span className="normal-case font-normal text-ink-600">(optional)</span></span>
-            <input className="field" value={program.description ?? ''} placeholder="What this program is for"
-              onChange={e => patch({ description: e.target.value || null })} />
-          </div>
-          <Toggle
-            checked={program.tracks_knee}
-            onChange={v => patch({ tracks_knee: v })}
-            label="Track knee pain and swelling"
-            hint="Adds rehab prompts when you finish, and limb symmetry to Progress"
-          />
         </section>
 
         <section>
-          <div className="flex items-center justify-between gap-3 mb-2">
-            <h2 className="label mb-0">Workouts</h2>
-            <Link to={`/workout/new?program=${program.id}`} className="btn-ghost px-3 h-9 text-xs grid place-items-center">+ Add</Link>
+          <div className="flex items-center justify-between gap-3 mb-1">
+            <h2 className="section">Workouts</h2>
+            <Link to={`/workout/new?program=${program.id}`} className="h-11 inline-flex items-center gap-1.5 text-sm font-bold"><Icon name="plus" className="h-4 w-4" weight={3} />Add</Link>
           </div>
 
           {workouts.length === 0 ? (
             <div className="card p-6 text-center">
-              <p className="text-sm text-ink-500">No workouts in this program yet.</p>
-              <Link to={`/workout/new?program=${program.id}`} className="btn-primary mt-4 px-5 py-2.5 inline-flex">
-                Build the first one
-              </Link>
+              <p className="text-muted">No workouts in this program yet.</p>
+              <Link to={`/workout/new?program=${program.id}`} className="btn-primary mt-4 px-6 h-12">Build the first one</Link>
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="card overflow-hidden divide-y divide-line">
               {workouts.map(w => (
-                <Link key={w.id} to={`/workout/${w.id}`}
-                  className="card px-4 py-3.5 flex items-center justify-between gap-3 active:scale-[.99] transition">
-                  <div className="min-w-0">
-                    <p className="font-bold text-sm truncate">
-                      {w.name}
-                      {w.kind === 'warmup' && <span className="ml-2 chip bg-ink-800 border border-ink-700 text-ink-500 text-[10px]">Shared</span>}
-                    </p>
-                    {w.description && <p className="text-xs text-ink-500 truncate mt-0.5">{w.description}</p>}
-                  </div>
-                  <span className="text-ink-600 shrink-0" aria-hidden>›</span>
+                <Link key={w.id} to={`/workout/${w.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-raised transition">
+                  <Plate plate={plateFor({ id: w.id, name: w.name })} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-bold truncate">{w.name}</span>
+                    <span className="block text-[13px] text-muted truncate">
+                      {w.kind === 'warmup' ? 'Shared by the workouts below' : w.description || 'No description'}
+                    </span>
+                  </span>
+                  <Icon name="next" className="h-5 w-5 text-muted shrink-0" />
                 </Link>
               ))}
             </div>
           )}
 
           {!warmup && strength.length > 0 && (
-            <p className="mt-2 text-[11px] text-ink-600 leading-relaxed">
-              Add a shared warm up and every workout here can pull it in automatically.
+            <p className="mt-2.5 text-[13px] text-muted leading-relaxed">
+              Add a shared warm up and every workout here can include it automatically.
             </p>
           )}
         </section>
 
-        <section className="card p-4">
-          <h2 className="font-bold text-sm">Weekly schedule</h2>
-          <p className="mt-1 text-xs text-ink-500 leading-relaxed">
-            Tap a day to cycle through this program's workouts, then a run day, then off.
-            Scheduled workouts are added to your diary a fortnight ahead.
-          </p>
-
-          {strength.length === 0 ? (
-            <p className="mt-3 text-xs text-ink-600">Add a workout first and the schedule opens up.</p>
-          ) : (
-            <>
-              <div className="mt-3 grid grid-cols-7 gap-1.5">
-                {WEEKDAY_LABELS.map(d => {
-                  const tid = (program.schedule ?? {})[d.n]
-                  const w = strength.find(x => x.id === tid)
-                  const isRun = (program.run_days ?? []).includes(Number(d.n))
-                  const initials = w
-                    ? (w.name.match(/\b[A-Z0-9]/g)?.join('').slice(0, 2) || w.name.slice(0, 2))
-                    : null
-                  return (
-                    <button key={d.n} onClick={() => cycleDay(d.n)}
-                      className={`rounded-lg py-2 border transition active:scale-95 ${
-                        w ? 'bg-mint-500/15 border-mint-500/40'
-                          : isRun ? 'bg-[#fc4c02]/15 border-[#fc4c02]/40'
-                          : 'bg-ink-850 border-ink-700'
-                      }`}>
-                      <span className="block text-[10px] font-semibold text-ink-500">{d.label}</span>
-                      <span className={`block text-sm font-extrabold ${
-                        w ? 'text-mint-400' : isRun ? 'text-[#fc7c42]' : 'text-ink-700'
-                      }`}>
-                        {initials ?? (isRun ? 'Run' : '–')}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-              <button onClick={fillDiary} className="btn-ghost w-full h-11 mt-3 text-xs">Fill the diary now</button>
-              {planned && <p className="mt-2 text-xs text-mint-400">{planned}</p>}
-            </>
-          )}
+        <section>
+          <h2 className="section mb-2">Details</h2>
+          <div className="card p-4 space-y-4">
+            <div>
+              <label className="label" htmlFor="program-name">Name</label>
+              <input id="program-name" className="field" value={program.name} onChange={e => patch({ name: e.target.value })} />
+            </div>
+            <div>
+              <label className="label" htmlFor="program-desc">Description (optional)</label>
+              <input id="program-desc" className="field" value={program.description ?? ''} placeholder="What this program is for"
+                onChange={e => patch({ description: e.target.value || null })} />
+            </div>
+            <Toggle
+              checked={program.tracks_knee}
+              onChange={v => patch({ tracks_knee: v })}
+              label="Track knee pain and swelling"
+              hint="Asks about your knee when you finish, and compares left and right in Progress"
+            />
+          </div>
         </section>
 
-        <button onClick={destroy} className="btn-danger w-full py-3 text-sm">Delete this program</button>
+        <div>
+          <button onClick={destroy} className="btn-danger w-full h-12 text-sm">Delete this program</button>
+          <p className="mt-2 text-[13px] text-muted text-center">Everything you've already logged is kept.</p>
+        </div>
       </Page>
+
+      <Sheet open={day != null} onClose={() => setDay(null)} title={dayName}>
+        <div className="space-y-1">
+          {strength.map(w => (
+            <DayOption key={w.id} on={dayNow === w.id} onClick={() => setDayTo(day!, w.id)} label={w.name}
+              badge={<Plate plate={plateFor({ id: w.id, name: w.name })} />} />
+          ))}
+          <DayOption on={dayNow === 'run'} onClick={() => setDayTo(day!, 'run')} label="Run" badge={<Plate plate={RUN_PLATE} />} />
+          <DayOption on={dayNow == null} onClick={() => setDayTo(day!, null)} label="Rest"
+            badge={<span className="h-11 w-11 rounded-full border-2 border-dashed border-faint" />} />
+        </div>
+      </Sheet>
     </>
+  )
+}
+
+function DayOption({ on, onClick, label, badge }: { on: boolean; onClick: () => void; label: string; badge: ReactNode }) {
+  return (
+    <button onClick={onClick} aria-pressed={on} className={`w-full flex items-center gap-3 p-2 rounded-2xl text-left ${on ? 'bg-raised' : ''}`}>
+      {badge}<span className="flex-1 font-bold">{label}</span>{on && <Icon name="check" className="h-5 w-5 mr-2" weight={3} />}
+    </button>
   )
 }

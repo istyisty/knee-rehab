@@ -1,8 +1,8 @@
 export const BLOCK_LABEL: Record<string, string> = {
-  warmup: 'Warm Up',
-  plyo: 'Plyometrics',
-  main: 'Main',
-  cooldown: 'Cool Down',
+  warmup: 'Warm up',
+  plyo: 'Jumps',
+  main: 'Main work',
+  cooldown: 'Cool down',
 }
 
 export const UNIT_LABEL: Record<string, string> = {
@@ -45,6 +45,19 @@ export function longDate(iso: string): string {
     weekday: 'long', day: 'numeric', month: 'long',
   })
 }
+
+/** Monday of the week `offset` weeks from this one. */
+export function weekStart(offset = 0): Date {
+  const d = fromISO(todayISO())
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + offset * 7)
+  return d
+}
+
+export function addDays(d: Date, n: number): Date {
+  const x = new Date(d); x.setDate(x.getDate() + n); return x
+}
+
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /** "8" or "5-8", using an en dash so it reads as a range not a minus. */
 export function fmtRepTarget(min: number | null | undefined, max: number | null | undefined): string {

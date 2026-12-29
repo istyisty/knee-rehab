@@ -2,89 +2,89 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Header, Page } from '../components/Header'
 import { Empty, Spinner } from '../components/ui'
+import { Icon } from '../components/Icon'
+import { Plate } from '../components/Plate'
+import { WeekPlan } from '../components/WeekPlan'
+import { useActions } from '../components/Actions'
 import { getPrograms, getTemplates } from '../lib/api'
+import { useLibrary } from '../lib/plates'
 import { Unreachable } from '../components/Unreachable'
 import { describe } from '../lib/health'
 import type { Program, WorkoutTemplate } from '../lib/types'
-import { WEEKDAY_LABELS } from '../lib/format'
 
+/** Every workout you can do, by program. Tap one to see it, start it or plan it. */
 export default function Programs() {
   const [programs, setPrograms] = useState<Program[]>([])
-  const [workouts, setWorkouts] = useState<Record<string, WorkoutTemplate[]>>({})
+  const [workouts, setWorkouts] = useState<WorkoutTemplate[]>([])
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState<string | null>(null)
+  const { plateFor, refresh } = useLibrary()
+  const { openWorkout } = useActions()
 
   const load = useCallback(async () => {
     setErr(null)
     try {
-    const ps = await getPrograms()
-    setPrograms(ps)
-    const all = await getTemplates()
-    const grouped: Record<string, WorkoutTemplate[]> = {}
-    all.forEach(t => {
-      if (!t.program_id) return
-      grouped[t.program_id] = [...(grouped[t.program_id] ?? []), t]
-    })
-    setWorkouts(grouped)
+      const [ps, ts] = await Promise.all([getPrograms(), getTemplates()])
+      setPrograms(ps); setWorkouts(ts)
+      void refresh()
     } catch (e) { setErr(describe(e)) }
     finally { setLoading(false) }
-  }, [])
+  }, [refresh])
 
   useEffect(() => { load() }, [load])
 
   return (
     <>
-      <Header
-        title="Programs"
-        subtitle="Your training, grouped"
-        back="/settings"
-        action={
-          <Link to="/program/new" aria-label="New program"
-            className="h-11 w-11 shrink-0 grid place-items-center rounded-full bg-mint-500 text-ink-950 font-bold text-xl active:scale-95">+</Link>
-        }
-      />
+      <Header title="Workouts" action={
+        <Link to="/program/new" className="btn-ghost bg-surface h-11 px-4 text-sm" aria-label="New program">New program</Link>
+      } />
       <Page>
         {loading ? <Spinner />
           : err ? <Unreachable onRetry={load} detail={err} />
           : programs.length === 0 ? (
           <Empty
             title="No programs yet"
-            body="A program is a set of workouts you run to a schedule — a rehab block, a strength split, whatever you're doing."
-            action={<Link to="/program/new" className="btn-primary px-5 py-2.5 inline-flex">Create one</Link>}
+            body="A program is a set of workouts you repeat: a rehab block, a strength split, whatever you're doing."
+            action={<Link to="/program/new" className="btn-primary px-6 h-12">Create one</Link>}
           />
-        ) : (
-          <div className="space-y-3">
-            {programs.map(p => {
-              const items = workouts[p.id] ?? []
-              const strength = items.filter(w => w.kind === 'strength')
-              const days = WEEKDAY_LABELS.filter(d =>
-                (p.schedule ?? {})[d.n] || (p.run_days ?? []).includes(Number(d.n)))
-              return (
-                <Link key={p.id} to={`/program/${p.id}`}
-                  className="card p-4 block active:scale-[.99] transition">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h2 className="font-bold truncate">{p.name}</h2>
-                      {p.description && <p className="text-xs text-ink-500 mt-0.5 truncate">{p.description}</p>}
-                    </div>
-                    {p.tracks_knee && (
-                      <span className="chip bg-mint-500/15 text-mint-400 border border-mint-500/30 shrink-0">Rehab</span>
-                    )}
-                  </div>
-
-                  <p className="mt-3 text-xs text-ink-500">
-                    {strength.length} workout{strength.length === 1 ? '' : 's'}
-                    {days.length > 0 && ` · ${days.map(d => d.label).join(', ')}`}
-                  </p>
+        ) : programs.map(p => {
+          const items = workouts.filter(w => w.program_id === p.id)
+            .sort((a, b) => Number(a.kind === 'warmup') - Number(b.kind === 'warmup') || a.sort_order - b.sort_order)
+          const scheduled = Object.keys(p.schedule ?? {}).length > 0 || (p.run_days ?? []).length > 0
+          return (
+            <section key={p.id}>
+              <div className="flex items-center gap-2 mb-1">
+                <h2 className="section min-w-0 truncate">{p.name}</h2>
+                {p.tracks_knee && <span className="chip bg-good-tint text-good">Rehab</span>}
+                <Link to={`/program/${p.id}`} aria-label={`Edit ${p.name}`} className="ml-auto h-11 inline-flex items-center gap-1.5 text-sm font-bold shrink-0">
+                  <Icon name="edit" className="h-4 w-4" />Edit
                 </Link>
-              )
-            })}
-          </div>
-        )}
-
-        <p className="text-center text-[11px] text-ink-600 leading-relaxed pb-4">
-          Deleting a program keeps everything you've already logged — history is never rewritten.
-        </p>
+              </div>
+              <div className="card overflow-hidden">
+                {scheduled && <div className="p-3 border-b border-line"><WeekPlan program={p} workouts={items} /></div>}
+                {items.length === 0 ? (
+                  <Link to={`/program/${p.id}`} className="block px-4 py-5 text-sm font-bold">Add the first workout</Link>
+                ) : (
+                  <div className="divide-y divide-line">
+                    {items.map(w => (
+                      <button key={w.id} onClick={() => openWorkout(w)}
+                        className="w-full flex items-center gap-3 px-4 py-3 text-left active:bg-raised transition">
+                        <Plate plate={plateFor({ id: w.id, name: w.name })} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-bold truncate">{w.name}</span>
+                          <span className="block text-[13px] text-muted truncate">
+                            {w.description || (w.kind === 'warmup' ? 'Shared warm up' : 'Tap to see what is in it')}
+                          </span>
+                        </span>
+                        <Icon name="next" className="h-5 w-5 text-muted shrink-0" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
+          )
+        })}
       </Page>
     </>
   )

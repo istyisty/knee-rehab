@@ -18,7 +18,7 @@ tracker, and that plan is still in there as one program among others.
 **Logging**
 - Plan a session for any date; weights prefill from the last time you did it
 - Per-side logging for single-leg work, with a symmetry chart for rehab programs
-- Rest timer that starts itself when you tick a set, screen wake lock while training
+- One set at a time, driven by a single button; rest timer on tap; screen wake lock
 - Last session's numbers under each exercise, flagged when every set hit target
 - Manual run logging plus Strava OAuth and sync
 
@@ -39,6 +39,16 @@ tracker, and that plan is still in there as one program among others.
 - **Netlify** for hosting, with serverless functions handling the Strava OAuth
   exchange so the client secret never reaches the browser
 
+## Look and feel
+
+Colours are tokens in `src/index.css`, with a light and a dark set; nothing in a
+component names a raw colour. Each workout gets a plate colour from its place in
+the library (`src/lib/plates.tsx`) and wears it everywhere, so blue on the
+calendar is the same blue as that workout's own screen.
+
+`qa/serve.sh` builds against a fake backend and serves it; the scripts beside it
+drive the app end to end. `qa/audit.mjs` checks contrast, overflow and tap sizes.
+
 ## Environment variables
 
 | Variable | Where | Purpose |
@@ -50,7 +60,7 @@ tracker, and that plan is still in there as one program among others.
 | `STRAVA_CLIENT_ID` | functions | From strava.com/settings/api |
 | `STRAVA_CLIENT_SECRET` | functions | Never exposed to the browser |
 
-Strava is optional: without the last two the app runs normally and the Runs tab
+Strava is optional: without the last two the app runs normally and Settings, under Runs,
 explains what's missing.
 
 ## Strava setup
@@ -58,7 +68,7 @@ explains what's missing.
 1. Create an API application at https://www.strava.com/settings/api
 2. Set **Authorization Callback Domain** to the site's bare domain — no scheme, no path
 3. Add the two Strava variables in Netlify, then redeploy
-4. Open the Runs tab and hit Connect
+4. Open Settings and hit Connect under Runs
 
 Syncing pulls the last 100 activities and keeps runs only. Re-syncing refreshes
 distance, time and heart rate but leaves your knee-pain score, rating and notes
@@ -70,8 +80,8 @@ untouched.
 optimistically, persisted to `localStorage`, and retried on an interval, on
 `online`, and whenever the tab becomes visible. Repeated updates to the same row
 are merged, and an op the server keeps rejecting is dropped after six attempts so
-it can't block everything behind it. The header shows `Saving` / `Offline` /
-`Save failed` — never nothing.
+it can't block everything behind it. The header stays quiet while writes land and
+shows `Not saved` / `Offline` / `Save failed` when they don't.
 
 `src/lib/cache.ts` keeps a copy of each opened workout so a session can be worked
 through underground and synced when you resurface.

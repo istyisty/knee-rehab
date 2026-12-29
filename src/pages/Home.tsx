@@ -1,29 +1,36 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Header, Page } from '../components/Header'
-import { Spinner, StatusPill, Stars } from '../components/ui'
+import { Spinner, Figures } from '../components/ui'
 import { Unreachable } from '../components/Unreachable'
-import { PlanSheet } from '../components/PlanSheet'
-import { RunSheet } from '../components/RunSheet'
-import { ensureScheduledSessions, getPrograms, getRuns, getSessions } from '../lib/api'
-import { OverdueActions } from '../components/Overdue'
+import { Missed } from '../components/Overdue'
+import { RunRow, SessionRow, isMissed } from '../components/Entries'
+import { WeekBar } from '../components/WeekBar'
+import { Plate, PlateArt, RUN_PLATE } from '../components/Plate'
+import { Icon } from '../components/Icon'
+import { useActions } from '../components/Actions'
+import { useLibrary } from '../lib/plates'
+import { ensureScheduledSessions, getPrograms, getRuns, getSession, getSessions } from '../lib/api'
 import type { Program, Run, WorkoutSession } from '../lib/types'
-import { fmtDistance, fmtPace, longDate, prettyDate, todayISO } from '../lib/format'
+import { addDays, fromISO, longDate, plural, prettyDate, toISO, todayISO, weekStart } from '../lib/format'
 import { describe } from '../lib/health'
+
+const shortDate = (iso: string) => fromISO(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })
 
 export default function Home() {
   const [sessions, setSessions] = useState<WorkoutSession[]>([])
   const [runs, setRuns] = useState<Run[]>([])
-  const [loading, setLoading] = useState(true)
-  const [planOpen, setPlanOpen] = useState(false)
-  const [runOpen, setRunOpen] = useState(false)
   const [programs, setPrograms] = useState<Program[]>([])
+  const [loading, setLoading] = useState(true)
   const [err, setErr] = useState<string | null>(null)
+  const [week, setWeek] = useState(0)
+  const [selected, setSelected] = useState(todayISO)
+  const { add, openRun, changed } = useActions()
 
   const load = useCallback(async () => {
     setErr(null)
     try {
-      const [s, r, p] = await Promise.all([getSessions(60), getRuns(10), getPrograms()])
+      const [s, r, p] = await Promise.all([getSessions(120), getRuns(60), getPrograms()])
       setSessions(s); setRuns(r); setPrograms(p)
     } catch (e) {
       // Without this the page sat on its spinner forever and said nothing.
@@ -33,7 +40,7 @@ export default function Home() {
     }
   }, [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load() }, [load, changed])
 
   // Top the diary up from the recurring schedule, if one is set.
   useEffect(() => {
@@ -41,197 +48,159 @@ export default function Home() {
   }, [load])
 
   const today = todayISO()
-  const live = sessions.find(s => s.status === 'in_progress')
-  const todays = sessions.filter(s => s.scheduled_date === today && s.status !== 'completed' && s.id !== live?.id)
-  const upcoming = sessions
-    .filter(s => s.scheduled_date > today && (s.status === 'planned' || s.status === 'in_progress'))
-    .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date))
-  const next = live ?? todays[0] ?? upcoming[0]
+  const start = useMemo(() => weekStart(week), [week])
+  const from = toISO(start), to = toISO(addDays(start, 6))
+  const dayItems = useCallback((iso: string) => ({
+    sessions: sessions.filter(s => s.scheduled_date === iso),
+    runs: runs.filter(r => r.date === iso),
+  }), [sessions, runs])
 
-  // A scheduled run day isn't a workout row — just a nudge, unless one is already logged.
-  const runToday = programs.some(p => (p.run_days ?? []).includes(new Date().getDay()))
-    && !runs.some(r => r.date === today)
+  const moveWeek = (delta: number) => {
+    const next = week + delta
+    setWeek(next)
+    // Land on today when it's in view, otherwise the first day of that week.
+    setSelected(next === 0 ? today : toISO(weekStart(next)))
+  }
 
-  const overdue = sessions
-    .filter(s => s.scheduled_date < today && s.status === 'planned')
-    .sort((a, b) => b.scheduled_date.localeCompare(a.scheduled_date))
+  const inWeek = (d: string) => d >= from && d <= to
+  const weekSessions = sessions.filter(s => inWeek(s.scheduled_date) && s.status !== 'skipped')
+  const weekDone = weekSessions.filter(s => s.status === 'completed').length
+  const weekRuns = runs.filter(r => inWeek(r.date))
+  const km = weekRuns.reduce((t, r) => t + (r.distance_m ?? 0), 0) / 1000
+  const runDays = programs.flatMap(p => p.run_days ?? [])
 
-  const done = sessions.filter(s => s.status === 'completed')
-  const weekStart = new Date(); weekStart.setDate(weekStart.getDate() - 6)
-  const weekISO = weekStart.toISOString().slice(0, 10)
-  const thisWeek = done.filter(s => s.scheduled_date >= weekISO).length
-  const runsThisWeek = runs.filter(r => r.date >= weekISO)
-  const kmThisWeek = runsThisWeek.reduce((t, r) => t + (r.distance_m ?? 0), 0) / 1000
+  const missed = sessions.filter(isMissed).sort((a, b) => b.scheduled_date.localeCompare(a.scheduled_date))
+  const isToday = selected === today
 
-  const recent = [
-    ...done.slice(0, 6).map(s => ({ kind: 'session' as const, date: s.scheduled_date, item: s })),
-    ...runs.slice(0, 6).map(r => ({ kind: 'run' as const, date: r.date, item: r })),
-  ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6)
+  // A workout left running belongs on today, whichever day it was planned for.
+  const live = isToday ? sessions.find(s => s.status === 'in_progress') : undefined
+  const daySessions = dayItems(selected).sessions.filter(s => s.id !== live?.id)
+  const main = live ?? daySessions.find(s => s.status === 'planned' && !isMissed(s))
+  const others = daySessions.filter(s => s.id !== main?.id && !(isToday && isMissed(s)))
+  const dayRuns = dayItems(selected).runs
+  const runDue = selected >= today && runDays.includes(fromISO(selected).getDay()) && dayRuns.length === 0
+  const nextUp = sessions.filter(s => s.scheduled_date > selected && s.status === 'planned')
+    .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date))[0]
 
   return (
     <>
-      <Header title="Workouts" subtitle={longDate(today)} />
+      <Header
+        title={isToday ? 'Today' : fromISO(selected).toLocaleDateString(undefined, { weekday: 'long' })}
+        subtitle={isToday ? longDate(selected) : shortDate(selected)}
+        action={<Link to="/settings" aria-label="Settings" className="icon-btn"><Icon name="settings" /></Link>}
+      />
       <Page>
-        {loading ? <Spinner label="Loading your plan" />
+        {loading ? <Spinner label="Loading your week" />
           : err ? <Unreachable onRetry={load} detail={err} /> : (
           <>
-            {/* Next up */}
-            {next ? (
-              <Link to={`/session/${next.id}`} className="block card p-5 active:scale-[.99] transition">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">
-                      {next.status === 'in_progress' ? 'In progress' : next.scheduled_date === today ? 'Today' : prettyDate(next.scheduled_date)}
-                    </p>
-                    <h2 className="mt-1 text-2xl font-extrabold">{next.name}</h2>
-                  </div>
-                  <StatusPill status={next.status} />
-                </div>
-                <div className="mt-4 flex items-center gap-2 text-sm font-semibold text-mint-400">
-                  {next.status === 'in_progress' ? 'Continue workout' : 'Open workout'}
-                  <span aria-hidden>→</span>
-                </div>
-              </Link>
-            ) : (
-              <div className="card p-5">
-                <h2 className="text-lg font-bold">Nothing planned</h2>
-                <p className="mt-1 text-sm text-ink-500">Pick Strength A or B and get it in the diary.</p>
-                <button onClick={() => setPlanOpen(true)} className="btn-primary mt-4 w-full py-3">Plan a workout</button>
+            <section aria-label="Week">
+              <WeekBar start={start} days={dayItems} selected={selected} runDays={runDays} onSelect={setSelected} />
+              <div className="mt-1 flex items-center">
+                <button onClick={() => moveWeek(-1)} aria-label="Previous week" className="icon-btn"><Icon name="back" className="h-5 w-5" /></button>
+                <p className="flex-1 text-center text-sm text-muted">
+                  {week === 0 ? 'This week' : `${shortDate(from)} to ${shortDate(to)}`}
+                </p>
+                <button onClick={() => moveWeek(1)} aria-label="Next week" className="icon-btn"><Icon name="next" className="h-5 w-5" /></button>
               </div>
-            )}
+            </section>
 
-            {runToday && (
-              <button onClick={() => setRunOpen(true)}
-                className="w-full card p-4 flex items-center gap-3 text-left border-[#fc4c02]/25 active:scale-[.99] transition">
-                <div className="h-10 w-10 shrink-0 rounded-xl bg-[#fc4c02]/15 text-[#fc7c42] grid place-items-center">
-                  <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="14.5" cy="4.5" r="1.9" />
-                    <path d="M12.8 8.4 9.5 10.7l1.9 3.1-1.2 5.6M11.4 13.8l3.6 1.4 1.5 4.2M12.8 8.4l3.4-.6 2.3 3.2 2.3.5M9.5 10.7 6.4 11l-1.3 2.6" />
-                  </svg>
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="font-bold text-sm">Run day</p>
-                  <p className="text-xs text-ink-500">Scheduled for today — log it when you're back</p>
-                </div>
-                <span className="text-[#fc7c42] shrink-0" aria-hidden>→</span>
-              </button>
-            )}
+            <section className="space-y-3">
+              {main && <Hero key={main.id} session={main} />}
 
-            {/* Quick actions */}
-            <div className="grid grid-cols-2 gap-3">
-              <button onClick={() => setPlanOpen(true)} className="card p-4 text-left active:scale-[.98] transition">
-                <div className="h-9 w-9 rounded-xl bg-mint-500/15 text-mint-400 grid place-items-center font-bold text-lg">+</div>
-                <p className="mt-2.5 font-bold text-sm">Plan workout</p>
-                <p className="text-xs text-ink-500">Strength A or B</p>
-              </button>
-              <button onClick={() => setRunOpen(true)} className="card p-4 text-left active:scale-[.98] transition">
-                <div className="h-9 w-9 rounded-xl bg-amber-500/15 text-amber-400 grid place-items-center">
-                  <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="14.5" cy="4.5" r="1.9" />
-                    <path d="M12.8 8.4 9.5 10.7l1.9 3.1-1.2 5.6M11.4 13.8l3.6 1.4 1.5 4.2M12.8 8.4l3.4-.6 2.3 3.2 2.3.5M9.5 10.7 6.4 11l-1.3 2.6" />
-                  </svg>
-                </div>
-                <p className="mt-2.5 font-bold text-sm">Log a run</p>
-                <p className="text-xs text-ink-500">Manual entry</p>
-              </button>
-            </div>
+              {runDue && (
+                <button onClick={() => openRun(null, isToday ? undefined : selected)} disabled={!isToday}
+                  className="card w-full p-4 flex items-center gap-3 text-left active:scale-[.99] transition">
+                  <Plate plate={RUN_PLATE} state="outline" />
+                  <span className="flex-1">
+                    <span className="block font-bold">Run day</span>
+                    <span className="block text-[13px] text-muted">{isToday ? "Log it when you're back" : 'On your schedule'}</span>
+                  </span>
+                  {isToday && <Icon name="next" className="h-5 w-5 text-muted" />}
+                </button>
+              )}
 
-            {/* This week */}
-            <div className="card p-4">
-              <p className="label mb-3">Last 7 days</p>
-              <div className="grid grid-cols-3 gap-3 text-center">
-                <Stat value={String(thisWeek)} label={thisWeek === 1 ? 'session' : 'sessions'} />
-                <Stat value={String(runsThisWeek.length)} label={runsThisWeek.length === 1 ? 'run' : 'runs'} />
-                <Stat value={kmThisWeek.toFixed(1)} label="km" />
-              </div>
-            </div>
-
-            {/* Overdue */}
-            {overdue.length > 0 && (
-              <section>
-                <h3 className="label">Missed</h3>
-                <div className="space-y-2">
-                  {overdue.slice(0, 3).map(s => (
-                    <div key={s.id} className="card px-4 py-3.5">
-                      <Link to={`/session/${s.id}`} className="flex items-center justify-between gap-3">
-                        <div>
-                          <p className="font-semibold text-sm">{s.name}</p>
-                          <p className="text-xs text-ink-500">Planned for {prettyDate(s.scheduled_date)}</p>
-                        </div>
-                        <span className="chip bg-rose-500/10 text-rose-400/80 border border-rose-500/20">Missed</span>
-                      </Link>
-                      <OverdueActions session={s} onDone={load} />
-                    </div>
-                  ))}
+              {(others.length > 0 || dayRuns.length > 0) && (
+                <div className="card overflow-hidden divide-y divide-line">
+                  {others.map(s => <SessionRow key={s.id} session={s} showDate={false} />)}
+                  {dayRuns.map(r => <RunRow key={r.id} run={r} showDate={false} onOpen={() => openRun(r)} />)}
                 </div>
-              </section>
-            )}
+              )}
 
-            {/* Upcoming */}
-            {upcoming.length > 0 && (
-              <section>
-                <h3 className="label">Coming up</h3>
-                <div className="space-y-2">
-                  {upcoming.slice(0, 4).map(s => (
-                    <Link key={s.id} to={`/session/${s.id}`} className="card px-4 py-3 flex items-center justify-between active:scale-[.99] transition">
-                      <div>
-                        <p className="font-semibold text-sm">{s.name}</p>
-                        <p className="text-xs text-ink-500">{prettyDate(s.scheduled_date)}</p>
-                      </div>
-                      <StatusPill status={s.status} />
-                    </Link>
-                  ))}
+              {!main && !runDue && others.length === 0 && dayRuns.length === 0 && (
+                <div className="card p-5">
+                  <h2 className="display text-2xl">{selected < today ? 'Nothing logged' : 'Nothing planned'}</h2>
+                  {nextUp && selected >= today && (
+                    <p className="mt-1.5 text-muted">Next up is {nextUp.name}, {prettyDate(nextUp.scheduled_date)}.</p>
+                  )}
+                  <button onClick={() => add(selected)} className="btn-primary h-14 w-full mt-5 text-[17px]">
+                    {selected < today ? 'Log something' : isToday ? 'Start a workout' : 'Plan a workout'}
+                  </button>
                 </div>
-              </section>
-            )}
+              )}
+            </section>
 
-            {/* Recent */}
-            {recent.length > 0 && (
-              <section>
-                <h3 className="label">Recently</h3>
-                <div className="space-y-2">
-                  {recent.map(r => r.kind === 'session' ? (
-                    <Link key={r.item.id} to={`/session/${r.item.id}`} className="card px-4 py-3 flex items-center justify-between gap-3 active:scale-[.99] transition">
-                      <div className="min-w-0">
-                        <p className="font-semibold text-sm truncate">{(r.item as WorkoutSession).name}</p>
-                        <p className="text-xs text-ink-500">{prettyDate(r.date)}</p>
-                      </div>
-                      <Stars value={(r.item as WorkoutSession).rating} size="sm" />
-                    </Link>
-                  ) : (
-                    <Link key={r.item.id} to="/runs" className="card px-4 py-3 flex items-center justify-between gap-3 active:scale-[.99] transition">
-                      <div className="min-w-0">
-                        <p className="font-semibold text-sm truncate">{(r.item as Run).name || 'Run'}</p>
-                        <p className="text-xs text-ink-500 flex items-center gap-1.5">
-                          {prettyDate(r.date)} · {fmtDistance((r.item as Run).distance_m)}
-                          {(r.item as Run).source === 'strava' && (
-                            <span className="chip bg-[#fc4c02]/15 text-[#fc7c42] text-[9px] px-1.5 py-0">Strava</span>
-                          )}
-                        </p>
-                      </div>
-                      <p className="text-xs font-semibold text-ink-500 shrink-0">
-                        {fmtPace((r.item as Run).distance_m, (r.item as Run).moving_time_s)}
-                      </p>
-                    </Link>
-                  ))}
-                </div>
+            {week === 0 && isToday && <Missed sessions={missed} onDone={load} />}
+
+            {(weekSessions.length > 0 || weekRuns.length > 0) && (
+              <section className="card p-5">
+                <Figures items={[
+                  { value: `${weekDone}/${weekSessions.length}`, label: 'workouts done' },
+                  { value: String(weekRuns.length), label: weekRuns.length === 1 ? 'run' : 'runs' },
+                  { value: km.toFixed(1), unit: 'km', label: 'distance' },
+                ]} />
               </section>
             )}
           </>
         )}
       </Page>
-
-      <PlanSheet open={planOpen} onClose={() => setPlanOpen(false)} onPlanned={load} />
-      <RunSheet open={runOpen} onClose={() => setRunOpen(false)} onSaved={load} />
     </>
   )
 }
 
-function Stat({ value, label }: { value: string; label: string }) {
+/** The one thing to do. Wears the workout's colour and says what is in it. */
+function Hero({ session }: { session: WorkoutSession }) {
+  const { plateFor } = useLibrary()
+  const [full, setFull] = useState<WorkoutSession | null>(null)
+  useEffect(() => { getSession(session.id).then(setFull).catch(() => {}) }, [session.id])
+
+  const plate = plateFor(session)
+  const live = session.status === 'in_progress'
+  const later = session.scheduled_date > todayISO()
+  const exercises = full?.session_exercises ?? []
+  const sets = exercises.flatMap(e => e.session_sets ?? [])
+  const done = sets.filter(s => s.completed).length
+  // "Strength A - Gym" reads better as a title and where it happens.
+  const [title, ...rest] = session.name.split(' - ')
+  const own = exercises.filter(e => e.block !== 'warmup')
+  const names = (own.length > 0 ? own : exercises).map(e => e.name)
+
   return (
-    <div>
-      <p className="text-2xl font-extrabold tabular-nums">{value}</p>
-      <p className="text-xs text-ink-500">{label}</p>
-    </div>
+    <article className={`plate-${plate.colour} relative overflow-hidden rounded-[28px] bg-plate text-on-plate p-5`}>
+      {/* The card opens the workout to look at; only the button starts it. */}
+      <Link to={`/session/${session.id}`} aria-label={`See ${session.name}`} className="absolute inset-0 z-10" />
+      <PlateArt className="absolute -right-28 -top-28 h-64 w-64" />
+      <div className="relative">
+        <p className="text-sm font-bold opacity-90">
+          {live ? 'In progress' : session.scheduled_date === todayISO() ? 'Ready when you are' : prettyDate(session.scheduled_date)}
+        </p>
+        <h2 className="display text-[34px] mt-1 max-w-[80%]">{title}</h2>
+        {rest.length > 0 && <p className="text-lg font-semibold mt-0.5 max-w-[80%]">{rest.join(' - ')}</p>}
+        <p className="mt-8 text-[15px] leading-snug font-medium min-h-[42px] line-clamp-3">
+          {names.length > 0 ? names.join(', ') : ' '}
+        </p>
+        {live && sets.length > 0 && (
+          <div className="mt-4 h-2 rounded-full bg-on-plate/25 overflow-hidden">
+            <div className="h-full bg-on-plate rounded-full" style={{ width: `${(done / sets.length) * 100}%` }} />
+          </div>
+        )}
+        <Link to={`/session/${session.id}${live || later ? '' : '?start=1'}`}
+          className="relative z-20 mt-4 flex items-center justify-between h-14 rounded-2xl active:scale-[.98] transition bg-on-plate text-plate px-5 font-extrabold text-[17px]">
+          {live ? 'Carry on' : later ? 'Look inside' : 'Start workout'}
+          <span className="text-sm font-bold num">
+            {sets.length > 0 && (live ? `${done} of ${sets.length} sets` : plural(exercises.length, 'exercise'))}
+          </span>
+        </Link>
+      </div>
+    </article>
   )
 }

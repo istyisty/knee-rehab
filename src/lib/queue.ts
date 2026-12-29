@@ -42,6 +42,8 @@ let status: Status = {
   stuck: false,
 }
 let draining = false
+/** The op currently on the wire. Its payload has already left, so it can't be added to. */
+let inFlight: Op | null = null
 let timer: ReturnType<typeof setInterval> | null = null
 
 function load(): Op[] {
@@ -68,6 +70,19 @@ export function subscribeSync(fn: (s: Status) => void): () => void {
   return () => { listeners.delete(fn) }
 }
 
+/**
+ * Resolves once queued writes have landed, so a page that re-reads after a
+ * change sees it. Gives up early when offline: there is nothing to wait for.
+ */
+export function whenSettled(timeout = 4000): Promise<void> {
+  return new Promise(resolve => {
+    let off = () => {}
+    const finish = () => { clearTimeout(t); queueMicrotask(() => off()); resolve() }
+    const t = setTimeout(finish, timeout)
+    off = subscribeSync(s => { if (s.state !== 'pending' || s.stuck) finish() })
+  })
+}
+
 export function getSyncStatus(): Status {
   return status
 }
@@ -80,7 +95,7 @@ const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice
  */
 export function enqueue(op: Omit<Op, 'id' | 'attempts' | 'queuedAt'>) {
   if (op.kind === 'update' && op.rowId) {
-    const existing = queue.find(q => q.kind === 'update' && q.table === op.table && q.rowId === op.rowId)
+    const existing = queue.find(q => q !== inFlight && q.kind === 'update' && q.table === op.table && q.rowId === op.rowId)
     if (existing) {
       existing.payload = { ...existing.payload, ...op.payload }
       persist(); emit({ state: 'pending' }); void drain()
@@ -120,11 +135,13 @@ export async function drain(): Promise<void> {
     while (queue.length) {
       const op = queue[0]
       try {
+        inFlight = op
         await runOp(op)
         queue.shift()
         persist()
         emit({ state: queue.length ? 'pending' : 'synced', lastError: null })
       } catch (e: any) {
+        inFlight = null
         op.attempts++
         persist()
         // A rejected write (bad data, deleted row) would block the queue forever.
@@ -143,6 +160,7 @@ export async function drain(): Promise<void> {
       }
     }
   } finally {
+    inFlight = null
     draining = false
   }
 }
